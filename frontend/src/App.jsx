@@ -1,0 +1,67 @@
+import React from 'react';
+import { StoreProvider, useStore } from './context/StoreContext.jsx';
+import LoadingOverlay from './components/LoadingOverlay.jsx';
+import Header from './components/Header.jsx';
+import HeroSection from './components/HeroSection.jsx';
+import TrendingSection from './components/TrendingSection.jsx';
+import CatalogView from './components/CatalogView.jsx';
+import ProductDetailView from './components/ProductDetailView.jsx';
+import CartDrawer from './components/CartDrawer.jsx';
+import CheckoutView from './components/CheckoutView.jsx';
+import AuthLogin from './components/AuthLogin.jsx';
+import PersonalCenter from './components/PersonalCenter.jsx';
+import SellerPortal from './components/SellerPortal.jsx';
+import ChatbotDrawer from './components/ChatbotDrawer.jsx';
+import Footer from './components/Footer.jsx';
+import ToastContainer from './components/ToastContainer.jsx';
+
+function ShineShell() {
+  const { view } = useStore();
+
+  const renderMain = () => {
+    switch (view) {
+      case 'catalog':
+        return <CatalogView />;
+      case 'product':
+        return <ProductDetailView />;
+      case 'checkout':
+        return <CheckoutView />;
+      case 'customer-login':
+        return <AuthLogin role="customer" />;
+      case 'seller-login':
+        return <AuthLogin role="seller" />;
+      case 'account':
+        return <PersonalCenter />;
+      case 'seller':
+        return <SellerPortal />;
+      case 'home':
+      default:
+        return (
+          <>
+            <HeroSection />
+            <TrendingSection />
+          </>
+        );
+    }
+  };
+
+  return (
+    <div id="top" className="min-h-screen flex flex-col bg-white text-neutral-950">
+      <LoadingOverlay />
+      <Header />
+      <main className="flex-1">{renderMain()}</main>
+      {view !== 'seller' && <Footer />}
+      <CartDrawer />
+      <ChatbotDrawer />
+      <ToastContainer />
+    </div>
+  );
+}
+
+export default function App() {
+  return (
+    <StoreProvider>
+      <ShineShell />
+    </StoreProvider>
+  );
+}

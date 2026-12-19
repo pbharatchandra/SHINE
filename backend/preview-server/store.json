@@ -1,0 +1,1602 @@
+{
+  "users": [
+    {
+      "id": "user-customer-1",
+      "role": "customer",
+      "phone": "9777765428",
+      "firstName": "Bharat",
+      "lastName": "Chandra",
+      "screenName": "Bharat",
+      "email": "shopper@shine.example",
+      "gender": "Male",
+      "dob": "1998-06-14",
+      "walletBalance": 3445
+    },
+    {
+      "id": "user-seller-1",
+      "role": "seller",
+      "phone": "9876543210",
+      "firstName": "SHINE",
+      "lastName": "Studio",
+      "screenName": "SHINE Official Seller",
+      "email": "seller@shine.example",
+      "storeName": "SHINE Atelier Storefront",
+      "gstNumber": "27AABCS1429B1Z5",
+      "gender": "Other",
+      "dob": "",
+      "walletBalance": 0
+    }
+  ],
+  "addresses": [
+    {
+      "id": "addr-1",
+      "userId": "user-customer-1",
+      "name": "Kushireddy Seshu",
+      "phone": "9692063685",
+      "pincode": "532312",
+      "city": "SRIKAKULAM",
+      "state": "ANDHRA PRADESH",
+      "locality": "Rattakanna Main road icchapuram srikakulam dist AP",
+      "building": "102",
+      "landmark": "Near Central Square",
+      "type": "Home",
+      "isDefault": true
+    }
+  ],
+  "categories": [
+    {
+      "id": "women",
+      "name": "Women",
+      "slug": "Women",
+      "image": "/src/assets/images/product_women_dress_1797663401370.jpg",
+      "imageStyle": {
+        "objectPosition": "50% 18%"
+      },
+      "groups": [
+        {
+          "title": "NEW IN",
+          "items": [
+            {
+              "name": "View all",
+              "query": "Women",
+              "image": "/src/assets/images/hero_campaign_brunch_1797663401997.jpg",
+              "imageStyle": {
+                "objectPosition": "38% 20%"
+              }
+            },
+            {
+              "name": "Dresses",
+              "query": "Dresses",
+              "image": "/src/assets/images/product_women_dress_1797663401370.jpg",
+              "imageStyle": {
+                "objectPosition": "50% 20%"
+              }
+            },
+            {
+              "name": "Tops & Shirts",
+              "query": "Tops",
+              "image": "/src/assets/images/hero_campaign_brunch_1797663401997.jpg",
+              "imageStyle": {
+                "objectPosition": "42% 25%"
+              }
+            },
+            {
+              "name": "Jeans & Jeggings",
+              "query": "Jeans",
+              "image": "/src/assets/images/product_women_denim_1797663402184.jpg",
+              "imageStyle": {
+                "objectPosition": "50% 55%"
+              }
+            },
+            {
+              "name": "Co-ords",
+              "query": "Co-ords",
+              "image": "/src/assets/images/product_women_dress_1797663401370.jpg",
+              "imageStyle": {
+                "objectPosition": "50% 42%",
+                "filter": "contrast(1.04) saturate(0.92)"
+              }
+            },
+            {
+              "name": "Bags",
+              "query": "Accessories",
+              "image": "/src/assets/images/product_women_dress_1797663401370.jpg",
+              "imageStyle": {
+                "objectPosition": "66% 52%",
+                "transform": "scale(1.6)"
+              }
+            }
+          ]
+        },
+        {
+          "title": "DENIM & BOTTOMS",
+          "items": [
+            {
+              "name": "Wide Leg Jeans",
+              "query": "Wide Leg",
+              "image": "/src/assets/images/product_women_denim_1797663402184.jpg",
+              "imageStyle": {
+                "objectPosition": "50% 62%"
+              }
+            },
+            {
+              "name": "High Waist Denim",
+              "query": "High Waist",
+              "image": "/src/assets/images/product_women_denim_1797663402184.jpg",
+              "imageStyle": {
+                "objectPosition": "50% 48%",
+                "filter": "brightness(0.94) saturate(1.1)"
+              }
+            },
+            {
+              "name": "Tailored Trousers",
+              "query": "Trousers",
+              "image": "/src/assets/images/hero_campaign_brunch_1797663401997.jpg",
+              "imageStyle": {
+                "objectPosition": "42% 65%"
+              }
+            }
+          ]
+        },
+        {
+          "title": "OCCASIONWEAR",
+          "items": [
+            {
+              "name": "Satin Slip Dresses",
+              "query": "Slip Dress",
+              "image": "/src/assets/images/product_women_dress_1797663401370.jpg",
+              "imageStyle": {
+                "objectPosition": "50% 35%"
+              }
+            },
+            {
+              "name": "Evening Blazers",
+              "query": "Blazer",
+              "image": "/src/assets/images/product_women_dress_1797663401370.jpg",
+              "imageStyle": {
+                "objectPosition": "50% 24%",
+                "filter": "brightness(0.92)"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "men",
+      "name": "Men",
+      "slug": "Men",
+      "image": "/src/assets/images/product_men_hoodie_1797663400264.jpg",
+      "imageStyle": {
+        "objectPosition": "50% 18%"
+      },
+      "groups": [
+        {
+          "title": "NEW IN",
+          "items": [
+            {
+              "name": "View all",
+              "query": "Men",
+              "image": "/src/assets/images/product_men_hoodie_1797663400264.jpg",
+              "imageStyle": {
+                "objectPosition": "50% 20%"
+              }
+            },
+            {
+              "name": "T-Shirts",
+              "query": "T-Shirt",
+              "image": "/src/assets/images/hero_campaign_brunch_1797663401997.jpg",
+              "imageStyle": {
+                "objectPosition": "62% 24%"
+              }
+            },
+            {
+              "name": "Shirts",
+              "query": "Shirt",
+              "image": "/src/assets/images/hero_campaign_brunch_1797663401997.jpg",
+              "imageStyle": {
+                "objectPosition": "60% 26%"
+              }
+            },
+            {
+              "name": "Denims",
+              "query": "Men Jeans",
+              "image": "/src/assets/images/product_men_hoodie_1797663400264.jpg",
+              "imageStyle": {
+                "objectPosition": "50% 68%"
+              }
+            },
+            {
+              "name": "Hoodies",
+              "query": "Hoodie",
+              "image": "/src/assets/images/product_men_hoodie_1797663400264.jpg",
+              "imageStyle": {
+                "objectPosition": "50% 28%"
+              }
+            },
+            {
+              "name": "Trousers",
+              "query": "Linen",
+              "image": "/src/assets/images/hero_campaign_brunch_1797663401997.jpg",
+              "imageStyle": {
+                "objectPosition": "60% 68%"
+              }
+            }
+          ]
+        },
+        {
+          "title": "STREETWEAR ESSENTIALS",
+          "items": [
+            {
+              "name": "Oversized Hoodies",
+              "query": "Oversized",
+              "image": "/src/assets/images/product_men_hoodie_1797663400264.jpg",
+              "imageStyle": {
+                "objectPosition": "50% 26%"
+              }
+            },
+            {
+              "name": "Cargo & Relaxed",
+              "query": "Cargo",
+              "image": "/src/assets/images/hero_campaign_brunch_1797663401997.jpg",
+              "imageStyle": {
+                "objectPosition": "42% 62%"
+              }
+            },
+            {
+              "name": "Linen Shirts",
+              "query": "Linen",
+              "image": "/src/assets/images/hero_campaign_brunch_1797663401997.jpg",
+              "imageStyle": {
+                "objectPosition": "60% 28%"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "footwear",
+      "name": "Footwear",
+      "slug": "Footwear",
+      "image": "/src/assets/images/product_black_loafers_1797663401511.jpg",
+      "imageStyle": {
+        "objectPosition": "50% 50%"
+      },
+      "groups": [
+        {
+          "title": "TRENDING FOOTWEAR",
+          "items": [
+            {
+              "name": "Platform Loafers",
+              "query": "Loafers",
+              "image": "/src/assets/images/product_black_loafers_1797663401511.jpg",
+              "imageStyle": {
+                "objectPosition": "42% 56%"
+              }
+            },
+            {
+              "name": "Chunky Flats",
+              "query": "Footwear",
+              "image": "/src/assets/images/product_black_loafers_1797663401511.jpg",
+              "imageStyle": {
+                "objectPosition": "65% 42%",
+                "filter": "contrast(1.06)"
+              }
+            },
+            {
+              "name": "Minimal Sneakers",
+              "query": "Sneakers",
+              "image": "/src/assets/images/product_women_denim_1797663402184.jpg",
+              "imageStyle": {
+                "objectPosition": "55% 92%"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "jewellery",
+      "name": "Jewellery",
+      "slug": "Jewellery",
+      "image": "/src/assets/images/product_silver_ring_1797663402426.jpg",
+      "imageStyle": {
+        "objectPosition": "50% 50%"
+      },
+      "groups": [
+        {
+          "title": "FASHION JEWELLERY",
+          "items": [
+            {
+              "name": "Statement Rings",
+              "query": "Ring",
+              "image": "/src/assets/images/product_silver_ring_1797663402426.jpg",
+              "imageStyle": {
+                "objectPosition": "50% 50%"
+              }
+            },
+            {
+              "name": "Silver Pieces",
+              "query": "Silver",
+              "image": "/src/assets/images/product_silver_ring_1797663402426.jpg",
+              "imageStyle": {
+                "objectPosition": "48% 52%",
+                "filter": "saturate(0.4) contrast(1.1)"
+              }
+            },
+            {
+              "name": "Gold Tone Sets",
+              "query": "Gold",
+              "image": "/src/assets/images/product_silver_ring_1797663402426.jpg",
+              "imageStyle": {
+                "objectPosition": "52% 48%",
+                "filter": "sepia(0.45) saturate(1.4)"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "accessories",
+      "name": "Accessories",
+      "slug": "Accessories",
+      "image": "/src/assets/images/hero_campaign_brunch_1797663401997.jpg",
+      "imageStyle": {
+        "objectPosition": "60% 25%"
+      },
+      "groups": [
+        {
+          "title": "DAILY ACCENTS",
+          "items": [
+            {
+              "name": "Structured Bags",
+              "query": "Accessories",
+              "image": "/src/assets/images/product_women_dress_1797663401370.jpg",
+              "imageStyle": {
+                "objectPosition": "66% 52%"
+              }
+            },
+            {
+              "name": "Minimalist Chains",
+              "query": "Chain",
+              "image": "/src/assets/images/product_silver_ring_1797663402426.jpg",
+              "imageStyle": {
+                "objectPosition": "48% 50%",
+                "filter": "brightness(1.05)"
+              }
+            },
+            {
+              "name": "Belts & More",
+              "query": "Belt",
+              "image": "/src/assets/images/product_women_denim_1797663402184.jpg",
+              "imageStyle": {
+                "objectPosition": "50% 42%"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "products": [
+    {
+      "id": "prod-1",
+      "sku": "443338572_silver",
+      "name": "SHINE Women Abstract Cut Out Open Ring",
+      "brand": "SHINE",
+      "category": "Jewellery",
+      "subcategory": "Rings",
+      "gender": "Women",
+      "price": 199,
+      "mrp": 399,
+      "discount": 50,
+      "rating": 4.4,
+      "reviewsCount": 48,
+      "stockCount": 29,
+      "colors": [
+        "Silver",
+        "Gold"
+      ],
+      "selectedColorDefault": "Silver",
+      "sizes": [
+        "ONE SIZE"
+      ],
+      "occasion": "Casual",
+      "fit": "Adjustable",
+      "material": "Zinc Alloy · Sterling Finish",
+      "usp": "Abstract Cut Out",
+      "tags": [
+        "TRENDING",
+        "BESTPRICE",
+        "BESTSELLER"
+      ],
+      "trending": true,
+      "isNew": true,
+      "description": "Sculptural open-band ring crafted with organic hammered contours for effortless everyday stacking. Lightweight adjustable fit designed to complement neutral linen and evening tailoring alike.",
+      "soldBy": "SHINE Fast Fashion Pvt Ltd, Mumbai, Maharashtra 403702",
+      "origin": "INDIA",
+      "netQty": "1 N",
+      "images": [
+        {
+          "url": "/src/assets/images/product_silver_ring_1797663402426.jpg",
+          "style": {
+            "objectPosition": "50% 50%"
+          }
+        },
+        {
+          "url": "/src/assets/images/product_silver_ring_1797663402426.jpg",
+          "style": {
+            "objectPosition": "45% 48%",
+            "transform": "scale(1.18)"
+          }
+        },
+        {
+          "url": "/src/assets/images/product_silver_ring_1797663402426.jpg",
+          "style": {
+            "objectPosition": "55% 55%",
+            "filter": "contrast(1.06) brightness(0.96)"
+          }
+        },
+        {
+          "url": "/src/assets/images/product_silver_ring_1797663402426.jpg",
+          "style": {
+            "objectPosition": "50% 50%",
+            "filter": "sepia(0.25) saturate(1.15)"
+          }
+        }
+      ],
+      "createdAt": "2026-12-01T10:00:00Z"
+    },
+    {
+      "id": "prod-2",
+      "sku": "SHN-WD-9012",
+      "name": "SHINE Women Full Length Light Wash Wide Leg Jeans",
+      "brand": "SHINE Denim",
+      "category": "Women",
+      "subcategory": "Jeans",
+      "gender": "Women",
+      "price": 949,
+      "mrp": 1599,
+      "discount": 41,
+      "rating": 4.7,
+      "reviewsCount": 108,
+      "stockCount": 19,
+      "colors": [
+        "Light Blue",
+        "Mid Blue",
+        "Charcoal"
+      ],
+      "selectedColorDefault": "Light Blue",
+      "sizes": [
+        "XS",
+        "S",
+        "M",
+        "L",
+        "XL"
+      ],
+      "occasion": "Casual",
+      "fit": "Wide Leg Relaxed",
+      "material": "100% Rigid Cotton Denim",
+      "usp": "High-Waist Elongating Cut",
+      "tags": [
+        "TRENDING",
+        "BESTSELLER",
+        "SELLINGFAST"
+      ],
+      "trending": true,
+      "isNew": false,
+      "description": "High-rise wide-leg denim washed in a crisp vintage sky finish. Designed with a clean straight hem and structured waist that pairs effortlessly with ribbed tanks or oversized blazers.",
+      "soldBy": "SHINE Fast Fashion Pvt Ltd, Mumbai, Maharashtra 403702",
+      "origin": "INDIA",
+      "netQty": "1 N",
+      "images": [
+        {
+          "url": "/src/assets/images/product_women_denim_1797663402184.jpg",
+          "style": {
+            "objectPosition": "50% 52%"
+          }
+        },
+        {
+          "url": "/src/assets/images/product_women_denim_1797663402184.jpg",
+          "style": {
+            "objectPosition": "50% 24%"
+          }
+        },
+        {
+          "url": "/src/assets/images/product_women_denim_1797663402184.jpg",
+          "style": {
+            "objectPosition": "50% 72%",
+            "transform": "scale(1.12)"
+          }
+        }
+      ],
+      "createdAt": "2026-12-02T10:00:00Z"
+    },
+    {
+      "id": "prod-3",
+      "sku": "SHN-MH-4401",
+      "name": "SHINE Men Punk Oversized Fit Full Sleeve Graphic Hoodie",
+      "brand": "SHINE Street",
+      "category": "Men",
+      "subcategory": "Hoodies",
+      "gender": "Men",
+      "price": 899,
+      "mrp": 1499,
+      "discount": 40,
+      "rating": 4.6,
+      "reviewsCount": 33,
+      "stockCount": 14,
+      "colors": [
+        "Black",
+        "Charcoal",
+        "Stone"
+      ],
+      "selectedColorDefault": "Black",
+      "sizes": [
+        "S",
+        "M",
+        "L",
+        "XL",
+        "XXL"
+      ],
+      "occasion": "Streetwear",
+      "fit": "Oversized Drop Shoulder",
+      "material": "320 GSM Heavyweight Cotton Fleece",
+      "usp": "Minimal Geometric Back Print",
+      "tags": [
+        "TRENDING",
+        "NEW",
+        "SELLINGFAST"
+      ],
+      "trending": true,
+      "isNew": true,
+      "description": "Structured matte black streetwear hoodie milled from brushed 320 GSM cotton fleece. Features a subtle minimalist white emblem print on the back, ribbed cuffs, and relaxed drape.",
+      "soldBy": "SHINE Fast Fashion Pvt Ltd, Mumbai, Maharashtra 403702",
+      "origin": "INDIA",
+      "netQty": "1 N",
+      "images": [
+        {
+          "url": "/src/assets/images/product_men_hoodie_1797663400264.jpg",
+          "style": {
+            "objectPosition": "50% 35%"
+          }
+        },
+        {
+          "url": "/src/assets/images/product_men_hoodie_1797663400264.jpg",
+          "style": {
+            "objectPosition": "50% 22%",
+            "transform": "scale(1.15)"
+          }
+        },
+        {
+          "url": "/src/assets/images/product_men_hoodie_1797663400264.jpg",
+          "style": {
+            "objectPosition": "50% 65%"
+          }
+        }
+      ],
+      "createdAt": "2026-12-03T10:00:00Z"
+    },
+    {
+      "id": "prod-4",
+      "sku": "SHN-FW-7710",
+      "name": "SHINE Women Horsebit Detail Chunky Platform Loafers",
+      "brand": "SHINE Studio",
+      "category": "Footwear",
+      "subcategory": "Loafers",
+      "gender": "Women",
+      "price": 799,
+      "mrp": 1499,
+      "discount": 47,
+      "rating": 4.8,
+      "reviewsCount": 64,
+      "stockCount": 12,
+      "colors": [
+        "Black"
+      ],
+      "selectedColorDefault": "Black",
+      "sizes": [
+        "UK 4",
+        "UK 5",
+        "UK 6",
+        "UK 7",
+        "UK 8"
+      ],
+      "occasion": "Smart Casual",
+      "fit": "True to Size",
+      "material": "Patent Vegan Leather · Lugged TPR Sole",
+      "usp": "Brushed Gold Horsebit Hardware",
+      "tags": [
+        "TRENDING",
+        "BESTSELLER"
+      ],
+      "trending": true,
+      "isNew": true,
+      "description": "Glossy patent-finish platform loafers anchored by a lightweight lugged sole and classic gold-tone horsebit bar. Cushioned insole built for all-day city wear.",
+      "soldBy": "SHINE Fast Fashion Pvt Ltd, Mumbai, Maharashtra 403702",
+      "origin": "INDIA",
+      "netQty": "1 Pair",
+      "images": [
+        {
+          "url": "/src/assets/images/product_black_loafers_1797663401511.jpg",
+          "style": {
+            "objectPosition": "50% 54%"
+          }
+        },
+        {
+          "url": "/src/assets/images/product_black_loafers_1797663401511.jpg",
+          "style": {
+            "objectPosition": "36% 58%",
+            "transform": "scale(1.22)"
+          }
+        },
+        {
+          "url": "/src/assets/images/product_black_loafers_1797663401511.jpg",
+          "style": {
+            "objectPosition": "68% 45%",
+            "transform": "scale(1.2)"
+          }
+        }
+      ],
+      "createdAt": "2026-12-04T10:00:00Z"
+    },
+    {
+      "id": "prod-5",
+      "sku": "SHN-WD-5520",
+      "name": "SHINE Women Charcoal Satin Lace Trim Slip Dress",
+      "brand": "SHINE Atelier",
+      "category": "Women",
+      "subcategory": "Dresses",
+      "gender": "Women",
+      "price": 1199,
+      "mrp": 2199,
+      "discount": 45,
+      "rating": 4.9,
+      "reviewsCount": 82,
+      "stockCount": 9,
+      "colors": [
+        "Charcoal",
+        "Ivory"
+      ],
+      "selectedColorDefault": "Charcoal",
+      "sizes": [
+        "XS",
+        "S",
+        "M",
+        "L"
+      ],
+      "occasion": "Evening",
+      "fit": "Bias Cut Fluid",
+      "material": "Silky Polyester Satin",
+      "usp": "Contrast Ivory Lace V-Neck",
+      "tags": [
+        "TRENDING",
+        "BESTSELLER",
+        "NEW"
+      ],
+      "trending": true,
+      "isNew": true,
+      "description": "Fluid bias-cut midi slip dress in liquid charcoal satin finished with delicate ivory lace neckline trim and side slit. Layers effortlessly beneath a sharp tailored blazer.",
+      "soldBy": "SHINE Fast Fashion Pvt Ltd, Mumbai, Maharashtra 403702",
+      "origin": "INDIA",
+      "netQty": "1 N",
+      "images": [
+        {
+          "url": "/src/assets/images/product_women_dress_1797663401370.jpg",
+          "style": {
+            "objectPosition": "50% 38%"
+          }
+        },
+        {
+          "url": "/src/assets/images/product_women_dress_1797663401370.jpg",
+          "style": {
+            "objectPosition": "50% 24%",
+            "transform": "scale(1.2)"
+          }
+        },
+        {
+          "url": "/src/assets/images/product_women_dress_1797663401370.jpg",
+          "style": {
+            "objectPosition": "50% 62%"
+          }
+        }
+      ],
+      "createdAt": "2026-12-05T10:00:00Z"
+    },
+    {
+      "id": "prod-6",
+      "sku": "SHN-MS-2104",
+      "name": "SHINE Men Relaxed Linen Blend Resort Shirt",
+      "brand": "SHINE Essentials",
+      "category": "Men",
+      "subcategory": "Shirts",
+      "gender": "Men",
+      "price": 749,
+      "mrp": 1299,
+      "discount": 42,
+      "rating": 4.5,
+      "reviewsCount": 41,
+      "stockCount": 22,
+      "colors": [
+        "Sand",
+        "White",
+        "Olive"
+      ],
+      "selectedColorDefault": "Sand",
+      "sizes": [
+        "S",
+        "M",
+        "L",
+        "XL"
+      ],
+      "occasion": "Casual",
+      "fit": "Relaxed Fit",
+      "material": "55% Linen · 45% Cotton",
+      "usp": "Breathable Pre-Washed Weave",
+      "tags": [
+        "TRENDING",
+        "BESTPRICE"
+      ],
+      "trending": true,
+      "isNew": false,
+      "description": "Airy linen-cotton shirt in warm sand neutral featuring a clean chest pocket and curved hem. Ideal for warm-weather brunch styling or layered over a crisp tee.",
+      "soldBy": "SHINE Fast Fashion Pvt Ltd, Mumbai, Maharashtra 403702",
+      "origin": "INDIA",
+      "netQty": "1 N",
+      "images": [
+        {
+          "url": "/src/assets/images/hero_campaign_brunch_1797663401997.jpg",
+          "style": {
+            "objectPosition": "62% 28%",
+            "transform": "scale(1.25)"
+          }
+        },
+        {
+          "url": "/src/assets/images/hero_campaign_brunch_1797663401997.jpg",
+          "style": {
+            "objectPosition": "58% 45%",
+            "transform": "scale(1.15)"
+          }
+        }
+      ],
+      "createdAt": "2026-12-06T10:00:00Z"
+    },
+    {
+      "id": "prod-7",
+      "sku": "SHN-WJ-3318",
+      "name": "SHINE Women Full Length Mid Wash Boot Fit Jeans",
+      "brand": "SHINE Denim",
+      "category": "Women",
+      "subcategory": "Jeans",
+      "gender": "Women",
+      "price": 999,
+      "mrp": 1699,
+      "discount": 41,
+      "rating": 4.3,
+      "reviewsCount": 65,
+      "stockCount": 16,
+      "colors": [
+        "Mid Blue",
+        "Dark Indigo"
+      ],
+      "selectedColorDefault": "Mid Blue",
+      "sizes": [
+        "XS",
+        "S",
+        "M",
+        "L",
+        "XL"
+      ],
+      "occasion": "Casual",
+      "fit": "Mid-Rise Bootcut",
+      "material": "98% Cotton · 2% Elastane",
+      "usp": "Comfort Stretch Denim",
+      "tags": [
+        "TRENDING",
+        "BESTSELLER"
+      ],
+      "trending": true,
+      "isNew": false,
+      "description": "Classic mid-wash bootcut silhouette crafted with gentle stretch for unrestricted movement and sculpted fit through hip and thigh.",
+      "soldBy": "SHINE Fast Fashion Pvt Ltd, Mumbai, Maharashtra 403702",
+      "origin": "INDIA",
+      "netQty": "1 N",
+      "images": [
+        {
+          "url": "/src/assets/images/product_women_denim_1797663402184.jpg",
+          "style": {
+            "objectPosition": "50% 60%",
+            "filter": "brightness(0.84) contrast(1.12) saturate(1.25)"
+          }
+        }
+      ],
+      "createdAt": "2026-12-06T12:00:00Z"
+    },
+    {
+      "id": "prod-8",
+      "sku": "SHN-WB-1102",
+      "name": "SHINE Women Olive Structured Single Breasted Blazer",
+      "brand": "SHINE Atelier",
+      "category": "Women",
+      "subcategory": "Blazers",
+      "gender": "Women",
+      "price": 1399,
+      "mrp": 2499,
+      "discount": 44,
+      "rating": 4.7,
+      "reviewsCount": 29,
+      "stockCount": 12,
+      "colors": [
+        "Olive",
+        "Charcoal"
+      ],
+      "selectedColorDefault": "Olive",
+      "sizes": [
+        "XS",
+        "S",
+        "M",
+        "L"
+      ],
+      "occasion": "Workwear",
+      "fit": "Tailored Boxy",
+      "material": "Woven Viscose Suiting",
+      "usp": "Soft-Shoulder Drape",
+      "tags": [
+        "TRENDING",
+        "NEW"
+      ],
+      "trending": true,
+      "isNew": true,
+      "description": "Minimalist single-breasted blazer in muted moss olive with crisp lapel architecture. Seamlessly bridges daytime denim and evening trousers.",
+      "soldBy": "SHINE Fast Fashion Pvt Ltd, Mumbai, Maharashtra 403702",
+      "origin": "INDIA",
+      "netQty": "1 N",
+      "images": [
+        {
+          "url": "/src/assets/images/hero_campaign_brunch_1797663401997.jpg",
+          "style": {
+            "objectPosition": "41% 30%",
+            "transform": "scale(1.3)"
+          }
+        }
+      ],
+      "createdAt": "2026-12-07T09:00:00Z"
+    },
+    {
+      "id": "prod-9",
+      "sku": "SHN-MD-8834",
+      "name": "SHINE Men Full Length Clean Wash Straight Denim",
+      "brand": "SHINE Denim",
+      "category": "Men",
+      "subcategory": "Jeans",
+      "gender": "Men",
+      "price": 949,
+      "mrp": 1599,
+      "discount": 41,
+      "rating": 4.5,
+      "reviewsCount": 47,
+      "stockCount": 17,
+      "colors": [
+        "Dark Indigo",
+        "Black"
+      ],
+      "selectedColorDefault": "Dark Indigo",
+      "sizes": [
+        "30",
+        "32",
+        "34",
+        "36"
+      ],
+      "occasion": "Casual",
+      "fit": "Straight Relaxed",
+      "material": "100% Cotton Twill Denim",
+      "usp": "Clean Un-distressed Finish",
+      "tags": [
+        "TRENDING",
+        "BESTSELLER"
+      ],
+      "trending": true,
+      "isNew": false,
+      "description": "Dependable dark-indigo straight-fit jeans tailored for sharp casual outfits with heavyweight pocket bags and matte hardware.",
+      "soldBy": "SHINE Fast Fashion Pvt Ltd, Mumbai, Maharashtra 403702",
+      "origin": "INDIA",
+      "netQty": "1 N",
+      "images": [
+        {
+          "url": "/src/assets/images/product_men_hoodie_1797663400264.jpg",
+          "style": {
+            "objectPosition": "50% 68%",
+            "filter": "contrast(1.06)"
+          }
+        }
+      ],
+      "createdAt": "2026-12-07T11:00:00Z"
+    },
+    {
+      "id": "prod-10",
+      "sku": "SHN-JW-6004",
+      "name": "SHINE Women Gold Tone Hammered Wave Open Ring",
+      "brand": "SHINE",
+      "category": "Jewellery",
+      "subcategory": "Rings",
+      "gender": "Women",
+      "price": 249,
+      "mrp": 499,
+      "discount": 50,
+      "rating": 4.6,
+      "reviewsCount": 36,
+      "stockCount": 34,
+      "colors": [
+        "Gold",
+        "Silver"
+      ],
+      "selectedColorDefault": "Gold",
+      "sizes": [
+        "ONE SIZE"
+      ],
+      "occasion": "Party",
+      "fit": "Adjustable",
+      "material": "18K Gold-Plated Alloy",
+      "usp": "Anti-Tarnish Protective Coat",
+      "tags": [
+        "TRENDING",
+        "BESTPRICE"
+      ],
+      "trending": true,
+      "isNew": true,
+      "description": "Warm brushed gold open-wave statement ring with tactile hammered texture that catches ambient daylight cleanly.",
+      "soldBy": "SHINE Fast Fashion Pvt Ltd, Mumbai, Maharashtra 403702",
+      "origin": "INDIA",
+      "netQty": "1 N",
+      "images": [
+        {
+          "url": "/src/assets/images/product_silver_ring_1797663402426.jpg",
+          "style": {
+            "objectPosition": "50% 50%",
+            "filter": "sepia(0.55) saturate(1.65) brightness(0.98)"
+          }
+        }
+      ],
+      "createdAt": "2026-12-08T09:00:00Z"
+    },
+    {
+      "id": "prod-11",
+      "sku": "SHN-MT-1091",
+      "name": "SHINE Women Ribbed Essential Sleeveless Tank Top",
+      "brand": "SHINE Essentials",
+      "category": "Women",
+      "subcategory": "Tops",
+      "gender": "Women",
+      "price": 399,
+      "mrp": 699,
+      "discount": 43,
+      "rating": 4.4,
+      "reviewsCount": 73,
+      "stockCount": 40,
+      "colors": [
+        "Ivory",
+        "Black"
+      ],
+      "selectedColorDefault": "Ivory",
+      "sizes": [
+        "XS",
+        "S",
+        "M",
+        "L"
+      ],
+      "occasion": "Casual",
+      "fit": "Fitted",
+      "material": "95% Cotton · 5% Spandex Rib",
+      "usp": "High-Neck Clean Silhouette",
+      "tags": [
+        "BESTPRICE",
+        "BESTSELLER"
+      ],
+      "trending": false,
+      "isNew": false,
+      "description": "High-neck ribbed cotton tank milled in breathable stretch knit for crisp tucked-in denim styling year-round.",
+      "soldBy": "SHINE Fast Fashion Pvt Ltd, Mumbai, Maharashtra 403702",
+      "origin": "INDIA",
+      "netQty": "1 N",
+      "images": [
+        {
+          "url": "/src/assets/images/product_women_denim_1797663402184.jpg",
+          "style": {
+            "objectPosition": "50% 28%",
+            "transform": "scale(1.15)"
+          }
+        }
+      ],
+      "createdAt": "2026-12-08T12:00:00Z"
+    },
+    {
+      "id": "prod-12",
+      "sku": "SHN-MP-5519",
+      "name": "SHINE Men Tailored Ivory Linen Blend Trousers",
+      "brand": "SHINE Atelier",
+      "category": "Men",
+      "subcategory": "Trousers",
+      "gender": "Men",
+      "price": 999,
+      "mrp": 1799,
+      "discount": 44,
+      "rating": 4.6,
+      "reviewsCount": 22,
+      "stockCount": 15,
+      "colors": [
+        "Ivory",
+        "Sand"
+      ],
+      "selectedColorDefault": "Ivory",
+      "sizes": [
+        "30",
+        "32",
+        "34",
+        "36"
+      ],
+      "occasion": "Smart Casual",
+      "fit": "Tapered Straight",
+      "material": "Linen Cotton Blend",
+      "usp": "Pressed Crease Front",
+      "tags": [
+        "NEW",
+        "BESTSELLER"
+      ],
+      "trending": false,
+      "isNew": true,
+      "description": "Crisp tapered trousers in soft ivory linen blend designed to pair with tonal resort shirts and suede loafers.",
+      "soldBy": "SHINE Fast Fashion Pvt Ltd, Mumbai, Maharashtra 403702",
+      "origin": "INDIA",
+      "netQty": "1 N",
+      "images": [
+        {
+          "url": "/src/assets/images/hero_campaign_brunch_1797663401997.jpg",
+          "style": {
+            "objectPosition": "62% 72%",
+            "transform": "scale(1.3)"
+          }
+        }
+      ],
+      "createdAt": "2026-12-09T09:00:00Z"
+    },
+    {
+      "id": "prod-13",
+      "sku": "SHN-WC-6621",
+      "name": "SHINE Women Utilitarian Relaxed Black Cargo Pants",
+      "brand": "SHINE Street",
+      "category": "Women",
+      "subcategory": "Trousers",
+      "gender": "Women",
+      "price": 849,
+      "mrp": 1499,
+      "discount": 43,
+      "rating": 4.5,
+      "reviewsCount": 54,
+      "stockCount": 18,
+      "colors": [
+        "Black",
+        "Olive"
+      ],
+      "selectedColorDefault": "Black",
+      "sizes": [
+        "XS",
+        "S",
+        "M",
+        "L",
+        "XL"
+      ],
+      "occasion": "Streetwear",
+      "fit": "Relaxed Cargo",
+      "material": "100% Cotton Twill",
+      "usp": "Utility Patch Pockets",
+      "tags": [
+        "SELLINGFAST"
+      ],
+      "trending": false,
+      "isNew": true,
+      "description": "Matte black relaxed cargo trousers with ankle toggle cinch and spacious side pockets for street-ready comfort.",
+      "soldBy": "SHINE Fast Fashion Pvt Ltd, Mumbai, Maharashtra 403702",
+      "origin": "INDIA",
+      "netQty": "1 N",
+      "images": [
+        {
+          "url": "/src/assets/images/hero_campaign_brunch_1797663401997.jpg",
+          "style": {
+            "objectPosition": "42% 68%",
+            "transform": "scale(1.35)"
+          }
+        }
+      ],
+      "createdAt": "2026-12-09T12:00:00Z"
+    },
+    {
+      "id": "prod-14",
+      "sku": "SHN-AC-4190",
+      "name": "SHINE Women Minimalist Tan Shoulder Baguette Bag",
+      "brand": "SHINE Studio",
+      "category": "Accessories",
+      "subcategory": "Bags",
+      "gender": "Women",
+      "price": 699,
+      "mrp": 1299,
+      "discount": 46,
+      "rating": 4.7,
+      "reviewsCount": 38,
+      "stockCount": 21,
+      "colors": [
+        "Tan",
+        "Black"
+      ],
+      "selectedColorDefault": "Tan",
+      "sizes": [
+        "ONE SIZE"
+      ],
+      "occasion": "Casual",
+      "fit": "Compact Structured",
+      "material": "Smooth Vegan Leather",
+      "usp": "Hidden Magnetic Clasp",
+      "tags": [
+        "BESTSELLER",
+        "NEW"
+      ],
+      "trending": false,
+      "isNew": true,
+      "description": "Compact curved baguette silhouette in warm caramel tan finished with tonal topstitching and brushed hardware.",
+      "soldBy": "SHINE Fast Fashion Pvt Ltd, Mumbai, Maharashtra 403702",
+      "origin": "INDIA",
+      "netQty": "1 N",
+      "images": [
+        {
+          "url": "/src/assets/images/product_women_dress_1797663401370.jpg",
+          "style": {
+            "objectPosition": "64% 55%",
+            "transform": "scale(1.65)"
+          }
+        }
+      ],
+      "createdAt": "2026-12-10T08:00:00Z"
+    },
+    {
+      "id": "prod-15",
+      "sku": "SHN-MT-3390",
+      "name": "SHINE Men Oversized Graphic Streetwear T-Shirt",
+      "brand": "SHINE Street",
+      "category": "Men",
+      "subcategory": "T-Shirts",
+      "gender": "Men",
+      "price": 499,
+      "mrp": 899,
+      "discount": 44,
+      "rating": 4.5,
+      "reviewsCount": 91,
+      "stockCount": 31,
+      "colors": [
+        "White",
+        "Black"
+      ],
+      "selectedColorDefault": "White",
+      "sizes": [
+        "S",
+        "M",
+        "L",
+        "XL"
+      ],
+      "occasion": "Streetwear",
+      "fit": "Boxy Oversized",
+      "material": "240 GSM Combed Cotton",
+      "usp": "Drop Shoulder Heavy Knit",
+      "tags": [
+        "BESTPRICE",
+        "BESTSELLER"
+      ],
+      "trending": false,
+      "isNew": false,
+      "description": "Substantial 240 GSM cotton crewneck tee engineered to hold its crisp boxy structure wash after wash.",
+      "soldBy": "SHINE Fast Fashion Pvt Ltd, Mumbai, Maharashtra 403702",
+      "origin": "INDIA",
+      "netQty": "1 N",
+      "images": [
+        {
+          "url": "/src/assets/images/hero_campaign_brunch_1797663401997.jpg",
+          "style": {
+            "objectPosition": "41% 25%",
+            "transform": "scale(1.5)",
+            "filter": "saturate(0.88)"
+          }
+        }
+      ],
+      "createdAt": "2026-12-10T10:00:00Z"
+    },
+    {
+      "id": "prod-16",
+      "sku": "SHN-FW-9033",
+      "name": "SHINE Women Minimalist Clean Court White Sneakers",
+      "brand": "SHINE Studio",
+      "category": "Footwear",
+      "subcategory": "Sneakers",
+      "gender": "Women",
+      "price": 899,
+      "mrp": 1599,
+      "discount": 44,
+      "rating": 4.6,
+      "reviewsCount": 57,
+      "stockCount": 13,
+      "colors": [
+        "White"
+      ],
+      "selectedColorDefault": "White",
+      "sizes": [
+        "UK 4",
+        "UK 5",
+        "UK 6",
+        "UK 7",
+        "UK 8"
+      ],
+      "occasion": "Casual",
+      "fit": "True to Size",
+      "material": "Matte Synthetic Leather · Rubber Cup Sole",
+      "usp": "Featherlight Cushioned Footbed",
+      "tags": [
+        "BESTSELLER"
+      ],
+      "trending": false,
+      "isNew": false,
+      "description": "Low-profile monochrome court sneakers built with soft heel padding and versatile clean stitching.",
+      "soldBy": "SHINE Fast Fashion Pvt Ltd, Mumbai, Maharashtra 403702",
+      "origin": "INDIA",
+      "netQty": "1 Pair",
+      "images": [
+        {
+          "url": "/src/assets/images/product_women_denim_1797663402184.jpg",
+          "style": {
+            "objectPosition": "55% 90%",
+            "transform": "scale(1.45)"
+          }
+        }
+      ],
+      "createdAt": "2026-12-11T09:00:00Z"
+    }
+  ],
+  "coupons": [
+    {
+      "code": "SGZ2112",
+      "label": "Flat 25% Off Sitewide",
+      "discountPercent": 25,
+      "minCartValue": 499,
+      "maxDiscount": 1000,
+      "active": true
+    },
+    {
+      "code": "SHINE10",
+      "label": "Extra 10% Off First Order",
+      "discountPercent": 10,
+      "minCartValue": 299,
+      "maxDiscount": 500,
+      "active": true
+    },
+    {
+      "code": "NEWDROP15",
+      "label": "15% Off New Arrivals",
+      "discountPercent": 15,
+      "minCartValue": 799,
+      "maxDiscount": 750,
+      "active": true
+    }
+  ],
+  "wishlistByUser": {
+    "user-customer-1": [
+      "prod-2"
+    ]
+  },
+  "recentlyViewedByUser": {
+    "user-customer-1": [
+      "prod-1",
+      "prod-4"
+    ]
+  },
+  "savedCardsByUser": {},
+  "orders": [
+    {
+      "id": "ORD-2474",
+      "userId": "user-customer-1",
+      "customerName": "Kushireddy Seshu",
+      "customerPhone": "9692063685",
+      "items": [
+        {
+          "productId": "prod-7",
+          "sku": "SHN-WJ-3318",
+          "name": "SHINE Women Full Length Mid Wash Boot Fit Jeans",
+          "image": "/src/assets/images/product_women_denim_1797663402184.jpg",
+          "imageStyle": {
+            "objectPosition": "50% 60%",
+            "filter": "brightness(0.84) contrast(1.12) saturate(1.25)"
+          },
+          "size": "XS",
+          "color": "Mid Blue",
+          "unitPrice": 999,
+          "qty": 1
+        },
+        {
+          "productId": "prod-15",
+          "sku": "SHN-MT-3390",
+          "name": "SHINE Men Oversized Graphic Streetwear T-Shirt",
+          "image": "/src/assets/images/hero_campaign_brunch_1797663401997.jpg",
+          "imageStyle": {
+            "objectPosition": "41% 25%",
+            "transform": "scale(1.5)",
+            "filter": "saturate(0.88)"
+          },
+          "size": "S",
+          "color": "White",
+          "unitPrice": 499,
+          "qty": 1
+        }
+      ],
+      "address": {
+        "id": "addr-1",
+        "userId": "user-customer-1",
+        "name": "Kushireddy Seshu",
+        "phone": "9692063685",
+        "pincode": "532312",
+        "city": "SRIKAKULAM",
+        "state": "ANDHRA PRADESH",
+        "locality": "Rattakanna Main road icchapuram srikakulam dist AP",
+        "building": "102",
+        "landmark": "Near Central Square",
+        "type": "Home",
+        "isDefault": true
+      },
+      "couponCode": null,
+      "subtotal": 1498,
+      "discount": 0,
+      "shippingFee": 0,
+      "total": 1498,
+      "paymentMethod": "COD",
+      "paymentModeDetail": "Cash on Delivery",
+      "paymentStatus": "CANCELLED",
+      "orderStatus": "CANCELLED",
+      "razorpayOrderId": null,
+      "razorpayPaymentId": null,
+      "refundId": null,
+      "refundedAt": null,
+      "createdAt": "2026-12-19T07:17:32.311Z"
+    },
+    {
+      "id": "ORD-6591",
+      "userId": "user-customer-1",
+      "customerName": "Kushireddy Seshu",
+      "customerPhone": "9692063685",
+      "items": [
+        {
+          "productId": "prod-14",
+          "sku": "SHN-AC-4190",
+          "name": "SHINE Women Minimalist Tan Shoulder Baguette Bag",
+          "image": "/src/assets/images/product_women_dress_1797663401370.jpg",
+          "imageStyle": {
+            "objectPosition": "64% 55%",
+            "transform": "scale(1.65)"
+          },
+          "size": "ONE SIZE",
+          "color": "Black",
+          "unitPrice": 699,
+          "qty": 3
+        }
+      ],
+      "address": {
+        "id": "addr-1",
+        "userId": "user-customer-1",
+        "name": "Kushireddy Seshu",
+        "phone": "9692063685",
+        "pincode": "532312",
+        "city": "SRIKAKULAM",
+        "state": "ANDHRA PRADESH",
+        "locality": "Rattakanna Main road icchapuram srikakulam dist AP",
+        "building": "102",
+        "landmark": "Near Central Square",
+        "type": "Home",
+        "isDefault": true
+      },
+      "couponCode": null,
+      "subtotal": 2097,
+      "discount": 0,
+      "shippingFee": 0,
+      "total": 2097,
+      "paymentMethod": "RAZORPAY",
+      "paymentModeDetail": "Razorpay Verified Test SDK",
+      "paymentStatus": "REFUNDED",
+      "orderStatus": "CANCELLED",
+      "razorpayOrderId": "order_UDop88emgXYzF5",
+      "razorpayPaymentId": "pay_UDoqYmVm6qBLmO",
+      "refundId": "rfnd_64657627",
+      "refundedAt": "2026-12-19T07:17:37.627Z",
+      "createdAt": "2026-12-19T07:15:03.642Z"
+    },
+    {
+      "id": "ORD-1001",
+      "userId": "user-customer-1",
+      "customerName": "Kushireddy Seshu",
+      "customerPhone": "9692063685",
+      "items": [
+        {
+          "productId": "prod-1",
+          "sku": "443338572_silver",
+          "name": "SHINE Women Abstract Cut Out Open Ring",
+          "image": "/src/assets/images/product_silver_ring_1797663402426.jpg",
+          "size": "ONE SIZE",
+          "color": "Silver",
+          "unitPrice": 199,
+          "qty": 1
+        },
+        {
+          "productId": "prod-4",
+          "sku": "SHN-FW-7710",
+          "name": "SHINE Women Horsebit Detail Chunky Platform Loafers",
+          "image": "/src/assets/images/product_black_loafers_1797663401511.jpg",
+          "size": "UK 6",
+          "color": "Black",
+          "unitPrice": 799,
+          "qty": 1
+        }
+      ],
+      "address": {
+        "name": "Kushireddy Seshu",
+        "phone": "9692063685",
+        "pincode": "532312",
+        "city": "SRIKAKULAM",
+        "state": "ANDHRA PRADESH",
+        "locality": "Rattakanna Main road icchapuram srikakulam dist AP",
+        "building": "102",
+        "type": "Home"
+      },
+      "couponCode": "SHINE10",
+      "subtotal": 998,
+      "discount": 100,
+      "shippingFee": 0,
+      "total": 898,
+      "paymentMethod": "RAZORPAY",
+      "paymentModeDetail": "UPI · Test Mode",
+      "paymentStatus": "REFUNDED",
+      "orderStatus": "CANCELLED",
+      "razorpayOrderId": "order_test_SHN1001",
+      "razorpayPaymentId": "pay_test_991827SHN",
+      "refundId": "rfnd_64659296",
+      "refundedAt": "2026-12-19T07:17:39.296Z",
+      "createdAt": "2026-12-16T09:30:00Z"
+    }
+  ],
+  "inventoryLogs": [
+    {
+      "id": "log-1797664659296-8911",
+      "productId": "prod-4",
+      "productName": "SHINE Women Horsebit Detail Chunky Platform Loafers",
+      "sku": "SHN-FW-7710",
+      "action": "CANCEL_RESTOCK",
+      "delta": 1,
+      "previousStock": 11,
+      "newStock": 12,
+      "orderRef": "ORD-1001",
+      "note": "Order cancelled & refunded (rfnd_64659296) — auto-restocked",
+      "createdAt": "2026-12-19T07:17:39.296Z"
+    },
+    {
+      "id": "log-1797664659296-2829",
+      "productId": "prod-1",
+      "productName": "SHINE Women Abstract Cut Out Open Ring",
+      "sku": "443338572_silver",
+      "action": "CANCEL_RESTOCK",
+      "delta": 1,
+      "previousStock": 28,
+      "newStock": 29,
+      "orderRef": "ORD-1001",
+      "note": "Order cancelled & refunded (rfnd_64659296) — auto-restocked",
+      "createdAt": "2026-12-19T07:17:39.296Z"
+    },
+    {
+      "id": "log-1797664657627-4216",
+      "productId": "prod-14",
+      "productName": "SHINE Women Minimalist Tan Shoulder Baguette Bag",
+      "sku": "SHN-AC-4190",
+      "action": "CANCEL_RESTOCK",
+      "delta": 3,
+      "previousStock": 18,
+      "newStock": 21,
+      "orderRef": "ORD-6591",
+      "note": "Order cancelled & refunded (rfnd_64657627) — auto-restocked",
+      "createdAt": "2026-12-19T07:17:37.627Z"
+    },
+    {
+      "id": "log-1797664656324-3771",
+      "productId": "prod-15",
+      "productName": "SHINE Men Oversized Graphic Streetwear T-Shirt",
+      "sku": "SHN-MT-3390",
+      "action": "CANCEL_RESTOCK",
+      "delta": 1,
+      "previousStock": 30,
+      "newStock": 31,
+      "orderRef": "ORD-2474",
+      "note": "COD order cancelled — auto-restocked",
+      "createdAt": "2026-12-19T07:17:36.324Z"
+    },
+    {
+      "id": "log-1797664656324-5644",
+      "productId": "prod-7",
+      "productName": "SHINE Women Full Length Mid Wash Boot Fit Jeans",
+      "sku": "SHN-WJ-3318",
+      "action": "CANCEL_RESTOCK",
+      "delta": 1,
+      "previousStock": 15,
+      "newStock": 16,
+      "orderRef": "ORD-2474",
+      "note": "COD order cancelled — auto-restocked",
+      "createdAt": "2026-12-19T07:17:36.324Z"
+    },
+    {
+      "id": "log-1797664652311-41",
+      "productId": "prod-15",
+      "productName": "SHINE Men Oversized Graphic Streetwear T-Shirt",
+      "sku": "SHN-MT-3390",
+      "action": "SALE_DEDUCTION",
+      "delta": -1,
+      "previousStock": 31,
+      "newStock": 30,
+      "orderRef": "ORD-2474",
+      "note": "Cash on Delivery order confirmed",
+      "createdAt": "2026-12-19T07:17:32.311Z"
+    },
+    {
+      "id": "log-1797664652311-1398",
+      "productId": "prod-7",
+      "productName": "SHINE Women Full Length Mid Wash Boot Fit Jeans",
+      "sku": "SHN-WJ-3318",
+      "action": "SALE_DEDUCTION",
+      "delta": -1,
+      "previousStock": 16,
+      "newStock": 15,
+      "orderRef": "ORD-2474",
+      "note": "Cash on Delivery order confirmed",
+      "createdAt": "2026-12-19T07:17:32.311Z"
+    },
+    {
+      "id": "log-1797664503642-2096",
+      "productId": "prod-14",
+      "productName": "SHINE Women Minimalist Tan Shoulder Baguette Bag",
+      "sku": "SHN-AC-4190",
+      "action": "SALE_DEDUCTION",
+      "delta": -3,
+      "previousStock": 21,
+      "newStock": 18,
+      "orderRef": "ORD-6591",
+      "note": "Confirmed online order (Razorpay Verified Test SDK)",
+      "createdAt": "2026-12-19T07:15:03.642Z"
+    },
+    {
+      "id": "log-1",
+      "productId": "prod-1",
+      "productName": "SHINE Women Abstract Cut Out Open Ring",
+      "sku": "443338572_silver",
+      "action": "SALE_DEDUCTION",
+      "delta": -1,
+      "previousStock": 29,
+      "newStock": 28,
+      "orderRef": "ORD-1001",
+      "note": "Order confirmed via Razorpay test checkout",
+      "createdAt": "2026-12-16T09:30:00Z"
+    },
+    {
+      "id": "log-2",
+      "productId": "prod-4",
+      "productName": "SHINE Women Horsebit Detail Chunky Platform Loafers",
+      "sku": "SHN-FW-7710",
+      "action": "SALE_DEDUCTION",
+      "delta": -1,
+      "previousStock": 12,
+      "newStock": 11,
+      "orderRef": "ORD-1001",
+      "note": "Order confirmed via Razorpay test checkout",
+      "createdAt": "2026-12-16T09:30:00Z"
+    }
+  ],
+  "otpChallenges": {}
+}

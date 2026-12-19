@@ -1,0 +1,6 @@
+{
+  "name": "SHINE",
+  "description": "Fast, minimalist fashion e-commerce platform with voice search, style assistant, Razorpay test checkout, customer OTP login, seller portal, and automatic refund/inventory restock.",
+  "requestFramePermissions": ["microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
