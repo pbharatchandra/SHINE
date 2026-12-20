@@ -6,6 +6,7 @@ class CustomerProfile(models.Model):
     ROLE_CHOICES = [("customer", "Customer"), ("seller", "Seller")]
 
     role = models.CharField(max_length=16, choices=ROLE_CHOICES, default="customer")
+    firebase_uid = models.CharField(max_length=128, blank=True, null=True, unique=True)
     phone = models.CharField(max_length=20, blank=True, default="")
     email = models.EmailField(blank=True, default="")
     first_name = models.CharField(max_length=80, blank=True, default="")

@@ -982,7 +982,9 @@ def firebase_login_view(request):
 
     qs = CustomerProfile.objects.filter(role=role)
     user = None
-    if claims["email"]:
+    if claims["uid"]:
+        user = qs.filter(firebase_uid=claims["uid"]).first()
+    if not user and claims["email"]:
         user = qs.filter(email__iexact=claims["email"]).first()
     if not user and claims["phone"]:
         user = qs.filter(phone__endswith=claims["phone"]).first()
@@ -990,6 +992,9 @@ def firebase_login_view(request):
     if role == "seller":
         if not user:
             return Response({"error": "No authorized seller account found for this Firebase account."}, status=status.HTTP_403_FORBIDDEN)
+        if claims["uid"] and not user.firebase_uid:
+            user.firebase_uid = claims["uid"]
+            user.save(update_fields=["firebase_uid"])
         token = _sign_session_token(user)
         res = Response({"authenticated": True, "verified": True, "user": _serialize_user(user), "token": token})
         return _set_session_cookie(res, "seller", token)
@@ -1003,6 +1008,9 @@ def firebase_login_view(request):
             "email": claims["email"],
             "message": "No SHINE account found yet. Please complete registration.",
         })
+    if claims["uid"] and not user.firebase_uid:
+        user.firebase_uid = claims["uid"]
+        user.save(update_fields=["firebase_uid"])
     token = _sign_session_token(user)
     res = Response({"authenticated": True, "verified": True, "user": _serialize_user(user), "token": token})
     return _set_session_cookie(res, "customer", token)
@@ -1030,6 +1038,8 @@ def firebase_register_view(request):
         return Response({"error": str(exc)}, status=status.HTTP_401_UNAUTHORIZED)
     if not phone_claims["phone"] or phone_claims["phone"] != phone:
         return Response({"error": "Firebase verified mobile number does not match the entered number."}, status=status.HTTP_400_BAD_REQUEST)
+    if phone_claims["uid"] and CustomerProfile.objects.filter(firebase_uid=phone_claims["uid"]).exists():
+        return Response({"error": "This Firebase account is already linked to a SHINE user. Please sign in."}, status=status.HTTP_409_CONFLICT)
     if CustomerProfile.objects.filter(role="customer", phone__endswith=phone).exists():
         return Response({"error": "An account with this mobile number already exists. Please sign in."}, status=status.HTTP_409_CONFLICT)
     if CustomerProfile.objects.filter(role="customer", email__iexact=email).exists():
@@ -1040,6 +1050,7 @@ def firebase_register_view(request):
     last_name = " ".join(parts[1:])
     user = CustomerProfile.objects.create(
         role="customer",
+        firebase_uid=phone_claims["uid"] or None,
         phone=phone,
         email=email,
         first_name=first_name,
