@@ -24,7 +24,14 @@ const PRICE_BUCKETS = [
 ];
 
 export default function CatalogView() {
-  const { catalogParams, setCatalogParams, products: allProducts, navigateTo } = useStore();
+  const {
+    catalogParams,
+    setCatalogParams,
+    products: allProducts,
+    brands: savedBrands = [],
+    refreshBrands,
+    navigateTo,
+  } = useStore();
 
   const [filtered, setFiltered] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -32,7 +39,9 @@ export default function CatalogView() {
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
 
   const [selectedGender, setSelectedGender] = useState([]);
-  const [selectedBrands, setSelectedBrands] = useState([]);
+  const [selectedBrands, setSelectedBrands] = useState(() =>
+    catalogParams.brand ? [catalogParams.brand] : []
+  );
   const [selectedOccasions, setSelectedOccasions] = useState([]);
   const [selectedColors, setSelectedColors] = useState([]);
   const [selectedSizes, setSelectedSizes] = useState([]);
@@ -54,6 +63,21 @@ export default function CatalogView() {
     rating: false,
   });
 
+  // Always pull the latest brand registry when entering the filter page
+  useEffect(() => {
+    if (typeof refreshBrands === 'function') {
+      refreshBrands();
+    }
+  }, [refreshBrands]);
+
+  // Sync brand filter when navigated from a Product Detail Page brand link
+  useEffect(() => {
+    if (catalogParams.brand) {
+      setSelectedBrands([catalogParams.brand]);
+      setOpenAccordions((prev) => ({ ...prev, brand: true }));
+    }
+  }, [catalogParams.brand]);
+
   // Derive available facet counts from live catalog
   const facets = useMemo(() => {
     const countMap = (extractor) => {
@@ -66,16 +90,37 @@ export default function CatalogView() {
       });
       return Object.entries(m).sort((a, b) => b[1] - a[1]);
     };
+    const brandMap = new Map();
+    savedBrands.forEach((b) => {
+      const label = String(b || '').trim();
+      if (!label) return;
+      const key = label.toLowerCase();
+      if (!brandMap.has(key)) brandMap.set(key, { label, count: 0 });
+    });
+    allProducts.forEach((p) => {
+      const label = String(p.brand || '').trim();
+      if (!label) return;
+      const key = label.toLowerCase();
+      if (brandMap.has(key)) {
+        brandMap.get(key).count += 1;
+      } else {
+        brandMap.set(key, { label, count: 1 });
+      }
+    });
+    const mergedBrands = Array.from(brandMap.values())
+      .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label))
+      .map((entry) => [entry.label, entry.count]);
+
     return {
       categories: countMap((p) => p.category),
       genders: countMap((p) => p.gender),
-      brands: countMap((p) => p.brand),
+      brands: mergedBrands,
       occasions: countMap((p) => p.occasion),
       colors: countMap((p) => p.colors || []),
       sizes: countMap((p) => p.sizes || []),
       tags: countMap((p) => p.tags || []),
     };
-  }, [allProducts]);
+  }, [allProducts, savedBrands]);
 
   useEffect(() => {
     let alive = true;
@@ -138,7 +183,7 @@ export default function CatalogView() {
     setMinDiscount('');
     setMinRating('');
     setSort('recommended');
-    setCatalogParams({ q: '', category: 'All' });
+    setCatalogParams({ q: '', category: 'All', brand: '' });
   };
 
   const hasActiveFilters =
@@ -181,16 +226,18 @@ export default function CatalogView() {
         );
       case 'gender':
         return (
-          <div className="grid grid-cols-2 gap-2 text-xs">
+          <div className="grid grid-cols-2 gap-x-3 gap-y-2 text-xs">
             {facets.genders.map(([g, cnt]) => (
-              <label key={g} className="flex items-center gap-2 cursor-pointer text-neutral-700 hover:text-neutral-950">
+              <label key={g} className="flex items-center gap-2 min-w-0 cursor-pointer text-neutral-700 hover:text-neutral-950">
                 <input
                   type="checkbox"
                   checked={selectedGender.includes(g)}
                   onChange={() => toggleArr(selectedGender, setSelectedGender, g)}
-                  className="accent-neutral-950"
+                  className="w-3.5 h-3.5 shrink-0 m-0 accent-neutral-950"
                 />
-                <span className="truncate">{g} ({cnt})</span>
+                <span className="truncate leading-tight">
+                  {g} <span className="text-neutral-400 tabular-nums">({cnt})</span>
+                </span>
               </label>
             ))}
           </div>
@@ -206,9 +253,9 @@ export default function CatalogView() {
                   checked={selectedPriceId === b.id}
                   onChange={() => setSelectedPriceId(selectedPriceId === b.id ? '' : b.id)}
                   onClick={() => selectedPriceId === b.id && setSelectedPriceId('')}
-                  className="accent-neutral-950"
+                  className="w-3.5 h-3.5 shrink-0 m-0 accent-neutral-950"
                 />
-                <span>{b.label}</span>
+                <span className="leading-tight">{b.label}</span>
               </label>
             ))}
           </div>
@@ -216,31 +263,45 @@ export default function CatalogView() {
       case 'brand':
         return (
           <div className="space-y-2 text-xs">
-            {facets.brands.map(([b, cnt]) => (
-              <label key={b} className="flex items-center gap-2 cursor-pointer text-neutral-700 hover:text-neutral-950">
-                <input
-                  type="checkbox"
-                  checked={selectedBrands.includes(b)}
-                  onChange={() => toggleArr(selectedBrands, setSelectedBrands, b)}
-                  className="accent-neutral-950"
-                />
-                <span>{b} <span className="text-neutral-400 tabular-nums">({cnt})</span></span>
-              </label>
-            ))}
+            {facets.brands.length === 0 ? (
+              <p className="text-[11px] text-neutral-400">No brands available yet.</p>
+            ) : (
+              facets.brands.map(([b, cnt]) => (
+                <label key={b} className="flex items-center gap-2 min-w-0 cursor-pointer text-neutral-700 hover:text-neutral-950">
+                  <input
+                    type="checkbox"
+                    checked={selectedBrands.some((sb) => sb.toLowerCase() === b.toLowerCase())}
+                    onChange={() =>
+                      setSelectedBrands((prev) =>
+                        prev.some((sb) => sb.toLowerCase() === b.toLowerCase())
+                          ? prev.filter((sb) => sb.toLowerCase() !== b.toLowerCase())
+                          : [...prev, b]
+                      )
+                    }
+                    className="w-3.5 h-3.5 shrink-0 m-0 accent-neutral-950"
+                  />
+                  <span className="truncate leading-tight">
+                    {b} <span className="text-neutral-400 tabular-nums">({cnt})</span>
+                  </span>
+                </label>
+              ))
+            )}
           </div>
         );
       case 'occasion':
         return (
           <div className="space-y-2 text-xs">
             {facets.occasions.map(([o, cnt]) => (
-              <label key={o} className="flex items-center gap-2 cursor-pointer text-neutral-700 hover:text-neutral-950">
+              <label key={o} className="flex items-center gap-2 min-w-0 cursor-pointer text-neutral-700 hover:text-neutral-950">
                 <input
                   type="checkbox"
                   checked={selectedOccasions.includes(o)}
                   onChange={() => toggleArr(selectedOccasions, setSelectedOccasions, o)}
-                  className="accent-neutral-950"
+                  className="w-3.5 h-3.5 shrink-0 m-0 accent-neutral-950"
                 />
-                <span>{o} <span className="text-neutral-400 tabular-nums">({cnt})</span></span>
+                <span className="truncate leading-tight">
+                  {o} <span className="text-neutral-400 tabular-nums">({cnt})</span>
+                </span>
               </label>
             ))}
           </div>
@@ -249,15 +310,15 @@ export default function CatalogView() {
         return (
           <div className="space-y-2 text-xs">
             {[20, 40, 45].map((d) => (
-              <label key={d} className="flex items-center gap-2 cursor-pointer text-neutral-700">
+              <label key={d} className="flex items-center gap-2 cursor-pointer text-neutral-700 hover:text-neutral-950">
                 <input
                   type="radio"
                   name="discount"
                   checked={minDiscount === String(d)}
                   onChange={() => setMinDiscount(String(d))}
-                  className="accent-neutral-950"
+                  className="w-3.5 h-3.5 shrink-0 m-0 accent-neutral-950"
                 />
-                <span>{d}% &amp; above</span>
+                <span className="leading-tight">{d}% &amp; above</span>
               </label>
             ))}
           </div>
@@ -300,16 +361,18 @@ export default function CatalogView() {
         );
       case 'tag':
         return (
-          <div className="grid grid-cols-2 gap-2 text-[11px]">
+          <div className="grid grid-cols-2 gap-x-3 gap-y-2.5 text-[11px]">
             {facets.tags.map(([t, cnt]) => (
-              <label key={t} className="flex items-center gap-1.5 cursor-pointer text-neutral-700">
+              <label key={t} className="flex items-start gap-2 min-w-0 cursor-pointer text-neutral-700 hover:text-neutral-950">
                 <input
                   type="checkbox"
                   checked={selectedTags.includes(t)}
                   onChange={() => toggleArr(selectedTags, setSelectedTags, t)}
-                  className="accent-neutral-950"
+                  className="w-3.5 h-3.5 shrink-0 mt-[1px] m-0 accent-neutral-950"
                 />
-                <span className="truncate">{t} ({cnt})</span>
+                <span className="min-w-0 leading-tight break-words">
+                  {t} <span className="text-neutral-400 tabular-nums whitespace-nowrap">({cnt})</span>
+                </span>
               </label>
             ))}
           </div>
@@ -318,15 +381,15 @@ export default function CatalogView() {
         return (
           <div className="space-y-2 text-xs">
             {[4.5, 4.0].map((r) => (
-              <label key={r} className="flex items-center gap-2 cursor-pointer text-neutral-700">
+              <label key={r} className="flex items-center gap-2 cursor-pointer text-neutral-700 hover:text-neutral-950">
                 <input
                   type="radio"
                   name="rating"
                   checked={minRating === String(r)}
                   onChange={() => setMinRating(String(r))}
-                  className="accent-neutral-950"
+                  className="w-3.5 h-3.5 shrink-0 m-0 accent-neutral-950"
                 />
-                <span>{r} stars &amp; above</span>
+                <span className="leading-tight">{r} stars &amp; above</span>
               </label>
             ))}
           </div>
@@ -355,13 +418,13 @@ export default function CatalogView() {
           <div key={grp.key} className="py-3">
             <button
               onClick={() => toggleAccordion(grp.key)}
-              className="w-full flex items-center justify-between text-[13px] font-semibold text-neutral-900 hover:text-neutral-700"
+              className="w-full flex items-center justify-between gap-2 text-left text-[13px] font-semibold text-neutral-900 hover:text-neutral-700"
             >
               <span>{grp.label}</span>
               {openAccordions[grp.key] ? (
-                <ChevronUp className="w-3.5 h-3.5 text-neutral-500" />
+                <ChevronUp className="w-3.5 h-3.5 shrink-0 text-neutral-500" />
               ) : (
-                <ChevronDown className="w-3.5 h-3.5 text-neutral-500" />
+                <ChevronDown className="w-3.5 h-3.5 shrink-0 text-neutral-500" />
               )}
             </button>
             {openAccordions[grp.key] && <div className="mt-3">{renderFilterContent(grp.key)}</div>}
@@ -388,9 +451,9 @@ export default function CatalogView() {
         )}
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-[240px_1fr] gap-8">
+      <div className="grid grid-cols-1 lg:grid-cols-[260px_1fr] gap-8">
         {/* Desktop Filters Sidebar */}
-        <aside className="hidden lg:block sticky top-32 self-start max-h-[calc(100vh-140px)] overflow-y-auto pr-2">
+        <aside className="hidden lg:block sticky top-32 self-start max-h-[calc(100vh-140px)] overflow-y-auto pr-3 shine-thin-scroll">
           {sidebarBody}
         </aside>
 
@@ -440,9 +503,15 @@ export default function CatalogView() {
             </div>
           ) : filtered.length === 0 ? (
             <div className="py-20 text-center border border-neutral-200 bg-neutral-50/50">
-              <p className="font-display text-base font-bold text-neutral-900">No matching products found</p>
+              <p className="font-display text-base font-bold text-neutral-900">
+                {selectedBrands.length > 0 && filtered.length === 0
+                  ? `No products found for ${selectedBrands.join(', ')}`
+                  : 'No matching products found'}
+              </p>
               <p className="text-xs text-neutral-500 mt-1 mb-5">
-                Try clearing a few filters or searching another keyword.
+                {selectedBrands.length > 0
+                  ? 'Try clearing your brand filter or picking another brand from the sidebar.'
+                  : 'Try clearing a few filters or searching another keyword.'}
               </p>
               <button
                 onClick={resetAllFilters}

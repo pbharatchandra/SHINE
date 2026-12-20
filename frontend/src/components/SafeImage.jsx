@@ -1,6 +1,7 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { ShoppingBag } from 'lucide-react';
 import { resolveMediaUrl } from '../utils/api.js';
+import { optimizeCloudinaryUrl, buildCloudinarySrcSet } from '../utils/imageCompression.js';
 
 export default function SafeImage({
   src,
@@ -9,8 +10,16 @@ export default function SafeImage({
   style = {},
   imgClassName = '',
   loading = 'lazy',
+  width = 800,
+  srcSetWidths,
+  sizes,
+  optimize = true,
 }) {
   const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    setFailed(false);
+  }, [src]);
 
   if (!src || failed) {
     return (
@@ -24,11 +33,21 @@ export default function SafeImage({
     );
   }
 
+  const resolved = resolveMediaUrl(src);
+  const finalSrc = optimize ? optimizeCloudinaryUrl(resolved, { width }) : resolved;
+  const srcSet =
+    optimize && Array.isArray(srcSetWidths) && srcSetWidths.length > 0
+      ? buildCloudinarySrcSet(resolved, srcSetWidths)
+      : undefined;
+
   return (
     <img
-      src={resolveMediaUrl(src)}
+      src={finalSrc}
+      srcSet={srcSet}
+      sizes={srcSet ? sizes : undefined}
       alt={alt}
       loading={loading}
+      decoding="async"
       referrerPolicy="no-referrer"
       onError={() => setFailed(true)}
       className={`${className} ${imgClassName}`}

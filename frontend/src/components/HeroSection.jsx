@@ -105,6 +105,7 @@ export default function HeroSection() {
               <SafeImage
                 src={b.image}
                 alt={b.title}
+                width={500}
                 className="absolute inset-0 w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
                 style={b.style}
               />
@@ -123,6 +124,9 @@ export default function HeroSection() {
             src={activeSlide.image}
             alt={activeSlide.headline}
             loading="eager"
+            width={1400}
+            srcSetWidths={[800, 1200, 1600]}
+            sizes="(max-width: 1024px) 100vw, 65vw"
             className="absolute inset-0 w-full h-full object-cover object-center transition-all duration-700"
           />
           <div className="absolute inset-0 bg-gradient-to-r from-black/80 via-black/45 to-black/15" />
@@ -200,6 +204,7 @@ export default function HeroSection() {
               <SafeImage
                 src={b.image}
                 alt={b.title}
+                width={500}
                 className="absolute inset-0 w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
                 style={b.style}
               />
@@ -236,6 +241,7 @@ export default function HeroSection() {
                 <SafeImage
                   src={tile.image}
                   alt={tile.label}
+                  width={240}
                   className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                   style={tile.style}
                 />

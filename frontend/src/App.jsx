@@ -9,14 +9,17 @@ import ProductDetailView from './components/ProductDetailView.jsx';
 import CartDrawer from './components/CartDrawer.jsx';
 import CheckoutView from './components/CheckoutView.jsx';
 import AuthLogin from './components/AuthLogin.jsx';
+import RegisterPage from './components/RegisterPage.jsx';
 import PersonalCenter from './components/PersonalCenter.jsx';
 import SellerPortal from './components/SellerPortal.jsx';
 import ChatbotDrawer from './components/ChatbotDrawer.jsx';
 import Footer from './components/Footer.jsx';
 import ToastContainer from './components/ToastContainer.jsx';
+import GlitterCursorOverlay from './components/GlitterCursorOverlay.jsx';
+import GuidedTour from './components/GuidedTour.jsx';
 
 function ShineShell() {
-  const { view } = useStore();
+  const { view, seller } = useStore();
 
   const renderMain = () => {
     switch (view) {
@@ -28,12 +31,14 @@ function ShineShell() {
         return <CheckoutView />;
       case 'customer-login':
         return <AuthLogin role="customer" />;
+      case 'register':
+        return <RegisterPage />;
       case 'seller-login':
         return <AuthLogin role="seller" />;
       case 'account':
         return <PersonalCenter />;
       case 'seller':
-        return <SellerPortal />;
+        return seller?.role === 'seller' ? <SellerPortal /> : <AuthLogin role="seller" />;
       case 'home':
       default:
         return (
@@ -54,6 +59,8 @@ function ShineShell() {
       <CartDrawer />
       <ChatbotDrawer />
       <ToastContainer />
+      <GlitterCursorOverlay />
+      <GuidedTour />
     </div>
   );
 }

@@ -56,7 +56,7 @@ export default function Footer() {
                 </button>
               </li>
               <li>
-                <button onClick={() => navigateTo(seller ? 'seller' : 'seller-login')} className="hover:text-neutral-950 transition-colors">
+                <button onClick={() => navigateTo(seller?.role === 'seller' ? 'seller' : 'seller-login')} className="hover:text-neutral-950 transition-colors">
                   Seller Portal
                 </button>
               </li>

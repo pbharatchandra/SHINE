@@ -20,6 +20,28 @@
   }
 }
 
+/* Custom white SHINE cursor on desktop (preserving text carets & touch devices) */
+@media (pointer: fine) {
+  html,
+  body,
+  body * {
+    cursor: url('/assets/shine-cursor-white.png') 4 1, auto !important;
+  }
+
+  html body input[type='text'],
+  html body input[type='search'],
+  html body input[type='email'],
+  html body input[type='tel'],
+  html body input[type='password'],
+  html body input[type='number'],
+  html body input[type='url'],
+  html body input:not([type]),
+  html body textarea,
+  html body [contenteditable='true'] {
+    cursor: text !important;
+  }
+}
+
 /* Smooth subtle animations using compositor properties only */
 @keyframes shineFadeIn {
   from {
@@ -88,3 +110,26 @@
   -ms-overflow-style: none;
   scrollbar-width: none;
 }
+
+.shine-thin-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: #d4d4d4 transparent;
+}
+
+.shine-thin-scroll::-webkit-scrollbar {
+  width: 5px;
+}
+
+.shine-thin-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.shine-thin-scroll::-webkit-scrollbar-thumb {
+  background-color: #d4d4d4;
+  border-radius: 9999px;
+}
+
+.shine-thin-scroll::-webkit-scrollbar-thumb:hover {
+  background-color: #a3a3a3;
+}
+

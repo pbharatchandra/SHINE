@@ -52,6 +52,17 @@ class Category(models.Model):
         return self.name
 
 
+class Brand(models.Model):
+    name = models.CharField(max_length=80, unique=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["name"]
+
+    def __str__(self):
+        return self.name
+
+
 class Product(models.Model):
     sku = models.CharField(max_length=64, unique=True)
     name = models.CharField(max_length=220)
@@ -67,6 +78,8 @@ class Product(models.Model):
     reviews_count = models.PositiveIntegerField(default=0)
     stock_count = models.PositiveIntegerField(default=0)
     colors = models.JSONField(default=list)
+    selected_color_default = models.CharField(max_length=40, blank=True, default="")
+    color_variants = models.JSONField(default=list)
     sizes = models.JSONField(default=list)
     images = models.JSONField(default=list)
     preview_media_url = models.CharField(max_length=500, blank=True, default="")
@@ -84,8 +97,23 @@ class Product(models.Model):
     updated_at = models.DateTimeField(auto_now=True)
 
     def save(self, *args, **kwargs):
+        if isinstance(self.color_variants, list) and len(self.color_variants) > 0:
+            default_var = next((v for v in self.color_variants if v.get("isDefault")), self.color_variants[0])
+            self.price = default_var.get("price", self.price)
+            self.mrp = max(self.price, default_var.get("mrp", self.mrp or self.price))
+            self.stock_count = sum(max(0, int(v.get("stockCount", 0))) for v in self.color_variants)
+            self.colors = [str(v.get("name", "")).strip() for v in self.color_variants if str(v.get("name", "")).strip()]
+            self.selected_color_default = default_var.get("name", self.colors[0] if self.colors else "")
+            if default_var.get("images"):
+                self.images = default_var["images"]
         if self.mrp and self.price and self.mrp > self.price:
             self.discount_percent = int(round(((self.mrp - self.price) / self.mrp) * 100))
+        if self.brand:
+            existing_brand = Brand.objects.filter(name__iexact=self.brand.strip()).first()
+            if existing_brand:
+                self.brand = existing_brand.name
+            else:
+                Brand.objects.get_or_create(name=self.brand.strip())
         super().save(*args, **kwargs)
 
     def __str__(self):
@@ -180,13 +208,21 @@ class Order(models.Model):
 
         self.save()
 
-        # Restore inventory atomically with row locks
+        # Restore inventory atomically with row locks (color-variant aware)
         for item in self.items.select_related("product").all():
             if item.product_id:
                 product = Product.objects.select_for_update().get(pk=item.product_id)
                 prev = product.stock_count
-                product.stock_count = prev + item.qty
-                product.save(update_fields=["stock_count"])
+                if isinstance(product.color_variants, list) and len(product.color_variants) > 0:
+                    needle = str(item.color or "").strip().lower()
+                    matched = next((v for v in product.color_variants if str(v.get("name", "")).strip().lower() == needle), None)
+                    if matched is None:
+                        matched = next((v for v in product.color_variants if v.get("isDefault")), product.color_variants[0])
+                    matched["stockCount"] = max(0, int(matched.get("stockCount", 0))) + item.qty
+                    product.save()
+                else:
+                    product.stock_count = prev + item.qty
+                    product.save(update_fields=["stock_count"])
                 InventoryLog.objects.create(
                     product=product,
                     action="CANCEL_RESTOCK",
@@ -194,7 +230,7 @@ class Order(models.Model):
                     previous_stock=prev,
                     new_stock=product.stock_count,
                     order_ref=self.order_number,
-                    note=f"Auto-restocked on order cancellation ({self.refund_id or 'COD'})",
+                    note=f"Auto-restocked {item.color} on order cancellation ({self.refund_id or 'COD'})",
                 )
 
         return True, self.refund_id
@@ -238,3 +274,84 @@ class InventoryLog(models.Model):
 
     def __str__(self):
         return f"{self.product.sku} {self.action} ({self.delta:+d})"
+
+
+class CartItem(models.Model):
+    user = models.ForeignKey(CustomerProfile, on_delete=models.CASCADE, related_name="cart_items")
+    product = models.ForeignKey(Product, on_delete=models.CASCADE, related_name="in_carts")
+    size = models.CharField(max_length=32, default="ONE SIZE")
+    color = models.CharField(max_length=40, default="Standard")
+    qty = models.PositiveIntegerField(default=1)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        unique_together = ("user", "product", "size", "color")
+
+    def __str__(self):
+        return f"{self.user_id} — {self.qty}× {self.product.sku} ({self.color}/{self.size})"
+
+
+class Review(models.Model):
+    product = models.ForeignKey(Product, on_delete=models.CASCADE, related_name="reviews")
+    user = models.ForeignKey(CustomerProfile, on_delete=models.SET_NULL, null=True, related_name="reviews")
+    order = models.ForeignKey(Order, on_delete=models.SET_NULL, null=True, blank=True, related_name="reviews")
+    rating = models.PositiveSmallIntegerField(default=5)
+    title = models.CharField(max_length=140)
+    comment = models.TextField()
+    color = models.CharField(max_length=40, blank=True, default="")
+    size = models.CharField(max_length=32, blank=True, default="")
+    features = models.JSONField(default=list)
+    images = models.JSONField(default=list)
+    helpful_count = models.PositiveIntegerField(default=0)
+    not_helpful_count = models.PositiveIntegerField(default=0)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return f"{self.product.sku} — {self.rating}★ ({self.title})"
+
+
+class ReviewVote(models.Model):
+    VOTE_CHOICES = [
+        ("helpful", "Helpful"),
+        ("not_helpful", "Not Helpful"),
+    ]
+
+    review = models.ForeignKey(Review, on_delete=models.CASCADE, related_name="votes")
+    user = models.ForeignKey(CustomerProfile, on_delete=models.SET_NULL, null=True, blank=True, related_name="review_votes")
+    voter_key = models.CharField(max_length=80)
+    vote_type = models.CharField(max_length=16, choices=VOTE_CHOICES)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        unique_together = ("review", "voter_key")
+
+    def __str__(self):
+        return f"{self.review_id} — {self.voter_key}: {self.vote_type}"
+
+
+class SavedCard(models.Model):
+    user = models.ForeignKey(CustomerProfile, on_delete=models.CASCADE, related_name="saved_cards")
+    brand = models.CharField(max_length=32, default="VISA")
+    last4 = models.CharField(max_length=4)
+    holder_name = models.CharField(max_length=120, blank=True, default="")
+    expiry = models.CharField(max_length=16, blank=True, default="")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    def __str__(self):
+        return f"{self.user_id} — {self.brand} •••• {self.last4}"
+
+
+class WishlistItem(models.Model):
+    user = models.ForeignKey(CustomerProfile, on_delete=models.CASCADE, related_name="wishlist_items")
+    product = models.ForeignKey(Product, on_delete=models.CASCADE, related_name="wishlisted_by")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        unique_together = ("user", "product")
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return f"{self.user_id} — {self.product.sku}"

@@ -10,10 +10,7 @@ import {
   ChevronDown,
   ChevronRight,
   X,
-  Volume2,
-  VolumeX,
   LayoutGrid,
-  Store,
 } from 'lucide-react';
 import { useStore } from '../context/StoreContext.jsx';
 import { playChime } from '../utils/sound.js';
@@ -29,7 +26,6 @@ export default function Header() {
     customer,
     seller,
     soundMuted,
-    setSoundMuted,
     setCartOpen,
     setChatOpen,
     navigateTo,
@@ -90,9 +86,16 @@ export default function Header() {
         }
       };
 
-      recognition.onerror = () => {
+      recognition.onerror = (event) => {
         setListening(false);
-        notify('Could not hear speech clearly. Please try again.', 'error', 'error');
+        const code = event?.error;
+        if (code === 'not-allowed' || code === 'service-not-allowed') {
+          notify('Microphone permission was blocked. Allow mic access in your browser (or open in a new tab) to use voice search.', 'error', 'error');
+        } else if (code === 'no-speech') {
+          notify('No speech detected. Tap the mic and try again.', 'info');
+        } else {
+          notify('Could not hear speech clearly. Please try again.', 'error', 'error');
+        }
       };
 
       recognition.onend = () => {
@@ -146,6 +149,7 @@ export default function Header() {
         {/* Centered Search Bar with Voice Search */}
         <form
           onSubmit={handleSearchSubmit}
+          data-tour="search-voice"
           className="flex-1 max-w-xl hidden sm:flex items-center h-10 border border-neutral-900 bg-white overflow-hidden"
         >
           <input
@@ -194,16 +198,8 @@ export default function Header() {
         {/* Right Icon Actions */}
         <div className="flex items-center gap-3 sm:gap-4 shrink-0">
           <button
-            onClick={() => setSoundMuted((m) => !m)}
-            title={soundMuted ? 'Unmute notification chimes' : 'Mute notification chimes'}
-            aria-label={soundMuted ? 'Unmute sounds' : 'Mute sounds'}
-            className="p-1.5 text-neutral-600 hover:text-neutral-950 transition-colors hidden md:flex items-center justify-center"
-          >
-            {soundMuted ? <VolumeX className="w-[18px] h-[18px]" /> : <Volume2 className="w-[18px] h-[18px]" />}
-          </button>
-
-          <button
             onClick={() => navigateTo(customer ? 'account' : 'customer-login', { accountTab: 'profile' })}
+            data-tour="account-btn"
             className="flex items-center gap-1.5 p-1.5 text-neutral-800 hover:text-neutral-950 transition-colors"
             title={customer ? `Account (${customer.screenName || customer.firstName})` : 'Sign In / Register'}
             aria-label="Account"
@@ -218,6 +214,7 @@ export default function Header() {
 
           <button
             onClick={() => setCartOpen(true)}
+            data-tour="cart-btn"
             className="flex items-center gap-1 p-1.5 text-neutral-800 hover:text-neutral-950 transition-colors"
             aria-label="Open shopping bag"
           >
@@ -227,15 +224,20 @@ export default function Header() {
 
           <button
             onClick={() => navigateTo(customer ? 'account' : 'customer-login', { accountTab: 'wishlist' })}
+            data-tour="wishlist-btn"
+            data-cursor-theme={wishlistIds.length > 0 ? 'liked' : undefined}
             className="flex items-center gap-1 p-1.5 text-neutral-800 hover:text-neutral-950 transition-colors"
-            aria-label="Wishlist"
+            aria-label={`Wishlist (${wishlistIds.length > 5 ? '5+' : wishlistIds.length})`}
           >
             <Heart className="w-5 h-5 stroke-[1.7]" />
-            <span className="text-xs font-semibold tabular-nums">{wishlistIds.length}</span>
+            <span className="text-xs font-semibold tabular-nums">
+              {wishlistIds.length > 5 ? '5+' : wishlistIds.length}
+            </span>
           </button>
 
           <button
             onClick={() => setChatOpen(true)}
+            data-tour="chat-btn"
             className="p-1.5 text-neutral-800 hover:text-neutral-950 transition-colors"
             title="SHINE Style Assistant"
             aria-label="Open style assistant chat"
@@ -247,7 +249,7 @@ export default function Header() {
 
       {/* Mobile Search Bar */}
       <div className="sm:hidden px-4 pb-2.5">
-        <form onSubmit={handleSearchSubmit} className="flex items-center h-9 border border-neutral-900 bg-white overflow-hidden">
+        <form onSubmit={handleSearchSubmit} data-tour="search-voice" className="flex items-center h-9 border border-neutral-900 bg-white overflow-hidden">
           <input
             type="text"
             value={query}
@@ -275,7 +277,7 @@ export default function Header() {
         onMouseLeave={closeMegaDelayed}
       >
         <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 h-10 flex items-center justify-between gap-4 overflow-x-auto no-scrollbar">
-          <nav className="flex items-center gap-5 sm:gap-7 text-[13px] font-medium text-neutral-700 shrink-0">
+          <nav data-tour="categories-nav" className="flex items-center gap-5 sm:gap-7 text-[13px] font-medium text-neutral-700 shrink-0">
             <button
               onClick={() => setMegaOpen((o) => !o)}
               onMouseEnter={() => openMega(activeMegaCatId)}
@@ -316,14 +318,6 @@ export default function Header() {
               </button>
             ))}
           </nav>
-
-          <button
-            onClick={() => navigateTo(seller ? 'seller' : 'seller-login')}
-            className="flex items-center gap-1.5 text-xs font-medium text-neutral-600 hover:text-neutral-950 whitespace-nowrap shrink-0 transition-colors"
-          >
-            <Store className="w-3.5 h-3.5" />
-            <span>{seller ? 'Seller Dashboard' : 'Seller Portal'}</span>
-          </button>
         </div>
 
         {/* Mega Menu Dropdown (matching user screenshot) */}
@@ -395,6 +389,7 @@ export default function Header() {
                               <SafeImage
                                 src={item.image}
                                 alt={item.name}
+                                width={200}
                                 className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                                 style={item.imageStyle}
                               />

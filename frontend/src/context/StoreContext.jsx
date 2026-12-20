@@ -1,6 +1,8 @@
-import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
-import { api } from '../utils/api.js';
+import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
+import { api, clearAuthToken } from '../utils/api.js';
+import { signOutFirebase } from '../utils/firebase.js';
 import { playChime } from '../utils/sound.js';
+import { getColorVariant } from '../utils/variants.js';
 
 const StoreContext = createContext(null);
 
@@ -10,6 +12,7 @@ const LS_RECENT = 'shine_recent_v1';
 const LS_CUSTOMER = 'shine_customer_v1';
 const LS_SELLER = 'shine_seller_v1';
 const LS_MUTED = 'shine_muted_v1';
+const LS_TOUR_PREFIX = 'shine_tour_seen_v1:';
 
 function readLS(key, fallback) {
   try {
@@ -20,6 +23,23 @@ function readLS(key, fallback) {
   }
 }
 
+function slimCartItems(items) {
+  return (Array.isArray(items) ? items : [])
+    .filter((it) => it && it.productId)
+    .map((it) => ({
+      productId: it.productId,
+      size: it.size || 'ONE SIZE',
+      color: it.color || 'Standard',
+      qty: Math.max(1, Number(it.qty || 1)),
+    }));
+}
+
+function writeGuestCart(items) {
+  try {
+    localStorage.setItem(LS_CART, JSON.stringify(items));
+  } catch {}
+}
+
 export function StoreProvider({ children }) {
   const [booting, setBooting] = useState(true);
   const [routeLoading, setRouteLoading] = useState(false);
@@ -28,23 +48,44 @@ export function StoreProvider({ children }) {
   const [view, setView] = useState('home'); // 'home' | 'catalog' | 'product' | 'checkout' | 'customer-login' | 'seller-login' | 'account' | 'seller'
   const [accountTab, setAccountTab] = useState('profile');
   const [selectedProductId, setSelectedProductId] = useState(null);
-  const [catalogParams, setCatalogParams] = useState({ q: '', category: 'All' });
+  const [catalogParams, setCatalogParams] = useState({ q: '', category: 'All', brand: '' });
   const [pendingCheckoutAfterLogin, setPendingCheckoutAfterLogin] = useState(false);
+  const [pendingRegisterPhone, setPendingRegisterPhone] = useState('');
 
   // Catalog & meta
   const [meta, setMeta] = useState({ heroSlides: [], razorpayMode: 'simulated_test', razorpayKeyId: null });
   const [categories, setCategories] = useState([]);
   const [products, setProducts] = useState([]);
+  const [brands, setBrands] = useState([]);
   const [coupons, setCoupons] = useState([]);
 
-  // User sessions (guest shopping supported!)
-  const [customer, setCustomer] = useState(() => readLS(LS_CUSTOMER, null));
-  const [seller, setSeller] = useState(() => readLS(LS_SELLER, null));
+  // User sessions (guest shopping supported; verified with server cookie on bootstrap)
+  const [customer, setCustomerState] = useState(() => readLS(LS_CUSTOMER, null));
+  const [seller, setSellerState] = useState(() => {
+    const saved = readLS(LS_SELLER, null);
+    return saved && saved.role === 'seller' ? saved : null;
+  });
 
-  // Persistent cart, wishlist, recently viewed
-  const [cart, setCart] = useState(() => readLS(LS_CART, []));
+  const setCustomer = useCallback((next) => {
+    authGenRef.current += 1;
+    setCustomerState(next);
+  }, []);
+
+  const setSeller = useCallback((next) => {
+    authGenRef.current += 1;
+    setSellerState(next);
+  }, []);
+
+  // Persistent cart (database-backed for signed-in customers; empty when logged out), wishlist, recently viewed
+  const [cart, setCart] = useState([]);
+  const [cartStockIssues, setCartStockIssues] = useState([]);
+  const [cartCheckingStock, setCartCheckingStock] = useState(false);
+  const [cartReady, setCartReady] = useState(() => !readLS(LS_CUSTOMER, null)?.id);
   const [appliedCoupon, setAppliedCoupon] = useState(null);
-  const [wishlistIds, setWishlistIds] = useState(() => readLS(LS_WISHLIST, ['prod-2']));
+  const [wishlistIds, setWishlistIds] = useState(() => {
+    const savedCustomer = readLS(LS_CUSTOMER, null);
+    return savedCustomer?.id ? readLS(`${LS_WISHLIST}:${savedCustomer.id}`, []) : [];
+  });
   const [recentlyViewedIds, setRecentlyViewedIds] = useState(() => readLS(LS_RECENT, ['prod-1', 'prod-4']));
 
   // Drawers, modals, audio & toasts
@@ -53,14 +94,127 @@ export function StoreProvider({ children }) {
   const [soundMuted, setSoundMuted] = useState(() => readLS(LS_MUTED, false));
   const [toasts, setToasts] = useState([]);
   const [lastConfirmedOrder, setLastConfirmedOrder] = useState(null);
+  const [tourState, setTourState] = useState({ open: false, role: 'customer', userId: null });
 
-  useEffect(() => {
-    try { localStorage.setItem(LS_CART, JSON.stringify(cart)); } catch {}
-  }, [cart]);
+  const cartLoadedUserRef = useRef(null);
+  const skipNextDbSaveRef = useRef(false);
+  const loadedWishlistUserRef = useRef(null);
+  const sessionResolvedRef = useRef(false);
+  const authGenRef = useRef(0);
+  const [sessionReady, setSessionReady] = useState(false);
 
+  // Hydrate & merge user's database cart whenever customer signs in (after server session check)
   useEffect(() => {
-    try { localStorage.setItem(LS_WISHLIST, JSON.stringify(wishlistIds)); } catch {}
-  }, [wishlistIds]);
+    let alive = true;
+    if (!sessionReady) return undefined;
+    const uid = customer?.id || null;
+
+    if (!uid) {
+      cartLoadedUserRef.current = null;
+      skipNextDbSaveRef.current = false;
+      setCartReady(true);
+      return undefined;
+    }
+
+    setCartReady(false);
+    async function syncUserCart() {
+      const guestItems = slimCartItems(readLS(LS_CART, []));
+      try {
+        const res = guestItems.length > 0
+          ? await api.mergeCart(uid, guestItems)
+          : await api.getCart(uid);
+        if (!alive) return;
+        if (guestItems.length > 0) writeGuestCart([]);
+        skipNextDbSaveRef.current = true;
+        cartLoadedUserRef.current = uid;
+        setCart(res.items || []);
+        setCartStockIssues(res.issues || []);
+        setCartReady(true);
+      } catch (err) {
+        if (!alive) return;
+        if (err?.status === 401) {
+          clearAuthToken('customer');
+          cartLoadedUserRef.current = null;
+          setCustomer(null);
+          setCart([]);
+          setWishlistIds([]);
+          setCartReady(true);
+          return;
+        }
+        console.error('Failed to sync user cart:', err);
+        cartLoadedUserRef.current = uid;
+        setCartReady(true);
+      }
+    }
+
+    syncUserCart();
+    return () => { alive = false; };
+  }, [customer?.id, sessionReady]);
+
+  // Persist cart for signed-in customers via /api/cart/ (no guest cart persistence)
+  useEffect(() => {
+    if (!sessionReady) return;
+    const uid = customer?.id || null;
+    if (!uid) {
+      writeGuestCart([]);
+      return;
+    }
+    if (cartLoadedUserRef.current !== uid) return;
+    if (skipNextDbSaveRef.current) {
+      skipNextDbSaveRef.current = false;
+      return;
+    }
+    api.saveCart(uid, slimCartItems(cart))
+      .then((res) => {
+        setCartStockIssues(res.issues || []);
+      })
+      .catch((err) => {
+        console.error('Failed to save user cart:', err);
+      });
+  }, [cart, customer?.id, sessionReady]);
+
+  // Hydrate & merge database-backed wishlist whenever customer logs in or logs out
+  useEffect(() => {
+    let alive = true;
+    if (!sessionReady) return undefined;
+    const uid = customer?.id || null;
+
+    if (!uid) {
+      loadedWishlistUserRef.current = null;
+      setWishlistIds([]);
+      return undefined;
+    }
+
+    async function syncUserWishlist() {
+      const legacyLocal = readLS(`${LS_WISHLIST}:${uid}`, []);
+      const legacyIds = Array.isArray(legacyLocal) ? legacyLocal : [];
+      try {
+        const res = legacyIds.length > 0
+          ? await api.mergeWishlist(legacyIds)
+          : await api.getWishlist();
+        if (!alive) return;
+        if (legacyIds.length > 0) {
+          try { localStorage.removeItem(`${LS_WISHLIST}:${uid}`); } catch {}
+        }
+        loadedWishlistUserRef.current = uid;
+        setWishlistIds(Array.isArray(res.productIds) ? res.productIds : []);
+      } catch (err) {
+        if (!alive) return;
+        if (err?.status === 401) {
+          clearAuthToken('customer');
+          loadedWishlistUserRef.current = null;
+          setWishlistIds([]);
+          return;
+        }
+        console.error('Failed to sync wishlist:', err);
+        loadedWishlistUserRef.current = uid;
+        setWishlistIds(legacyIds);
+      }
+    }
+
+    syncUserWishlist();
+    return () => { alive = false; };
+  }, [customer?.id, sessionReady]);
 
   useEffect(() => {
     try { localStorage.setItem(LS_RECENT, JSON.stringify(recentlyViewedIds)); } catch {}
@@ -96,6 +250,15 @@ export function StoreProvider({ children }) {
     }
   }, []);
 
+  const refreshBrands = useCallback(async () => {
+    try {
+      const data = await api.getBrands();
+      setBrands(data.brands || []);
+    } catch (err) {
+      console.error('Failed to load brands:', err);
+    }
+  }, []);
+
   const refreshCustomerProfile = useCallback(async (userId) => {
     const id = userId || customer?.id;
     if (!id) return;
@@ -105,24 +268,72 @@ export function StoreProvider({ children }) {
     } catch {}
   }, [customer?.id]);
 
-  // Initial load with blurred SHINE logo overlay
+  const refreshCoupons = useCallback(async (userId) => {
+    try {
+      const uid = userId !== undefined ? userId : customer?.id;
+      const data = await api.getCoupons(uid);
+      const list = data.coupons || [];
+      setCoupons(list);
+      if (uid) {
+        setAppliedCoupon((prev) => {
+          if (!prev) return null;
+          const match = list.find((c) => c.code.toUpperCase() === prev.code.toUpperCase());
+          return match?.usedByUser ? null : prev;
+        });
+      }
+    } catch (err) {
+      console.error('Failed to load coupons:', err);
+    }
+  }, [customer?.id]);
+
+  // Initial load with blurred SHINE logo overlay + server session check
   useEffect(() => {
     let alive = true;
+    const startAuthGen = authGenRef.current;
     async function bootstrap() {
       try {
-        const [metaRes, catRes, prodRes, coupRes] = await Promise.all([
-          api.getMeta(),
-          api.getCategories(),
-          api.getProducts(),
-          api.getCoupons(),
+        const [sessionRes, metaRes, catRes, prodRes, brandRes, coupRes] = await Promise.all([
+          api.getSession().catch(() => ({ customer: null, seller: null })),
+          api.getMeta().catch(() => ({ heroSlides: [], razorpayMode: 'simulated_test', razorpayKeyId: null })),
+          api.getCategories().catch(() => ({ categories: [] })),
+          api.getProducts().catch(() => ({ products: [] })),
+          api.getBrands().catch(() => ({ brands: [] })),
+          api.getCoupons(customer?.id).catch(() => ({ coupons: [] })),
         ]);
         if (!alive) return;
+        if (!sessionResolvedRef.current && authGenRef.current === startAuthGen) {
+          sessionResolvedRef.current = true;
+          setCustomerState(sessionRes?.customer || null);
+          setSellerState(sessionRes?.seller && sessionRes.seller.role === 'seller' ? sessionRes.seller : null);
+          if (!sessionRes?.customer) {
+            setWishlistIds([]);
+            setCart([]);
+            writeGuestCart([]);
+          }
+          setSessionReady(true);
+        }
+        const loadedProducts = prodRes.products || [];
+        const derivedBrands = (() => {
+          const map = new Map();
+          [...(brandRes.brands || []), ...loadedProducts.map((p) => p.brand)].forEach((b) => {
+            const label = String(b || '').trim();
+            if (!label) return;
+            const key = label.toLowerCase();
+            if (!map.has(key)) map.set(key, label);
+          });
+          return Array.from(map.values()).sort((a, b) => a.localeCompare(b, 'en', { sensitivity: 'base' }));
+        })();
         setMeta(metaRes);
         setCategories(catRes.categories || []);
-        setProducts(prodRes.products || []);
+        setProducts(loadedProducts);
+        setBrands(derivedBrands);
         setCoupons(coupRes.coupons || []);
       } catch (err) {
         console.error('Bootstrap error:', err);
+        if (alive && !sessionResolvedRef.current) {
+          sessionResolvedRef.current = true;
+          setSessionReady(true);
+        }
       } finally {
         setTimeout(() => {
           if (alive) setBooting(false);
@@ -133,6 +344,11 @@ export function StoreProvider({ children }) {
     return () => { alive = false; };
   }, []);
 
+  // Refresh per-user coupon eligibility whenever the signed-in customer changes
+  useEffect(() => {
+    refreshCoupons(customer?.id);
+  }, [customer?.id, refreshCoupons]);
+
   const navigateTo = useCallback((nextView, opts = {}) => {
     setRouteLoading(false);
     if (opts.catalogParams) setCatalogParams(opts.catalogParams);
@@ -141,64 +357,129 @@ export function StoreProvider({ children }) {
       setRecentlyViewedIds((prev) => [opts.productId, ...prev.filter((id) => id !== opts.productId)].slice(0, 10));
     }
     if (opts.accountTab) setAccountTab(opts.accountTab);
+    if (opts.registerPhone !== undefined) setPendingRegisterPhone(opts.registerPhone);
     setView(nextView);
     if (typeof window !== 'undefined') window.scrollTo({ top: 0, behavior: 'smooth' });
   }, []);
 
   const openCategory = useCallback((category) => {
-    navigateTo('catalog', { catalogParams: { q: '', category } });
+    navigateTo('catalog', { catalogParams: { q: '', category, brand: '' } });
   }, [navigateTo]);
 
   const openSearch = useCallback((q) => {
-    navigateTo('catalog', { catalogParams: { q: q || '', category: 'All' } });
+    navigateTo('catalog', { catalogParams: { q: q || '', category: 'All', brand: '' } });
+  }, [navigateTo]);
+
+  const openBrand = useCallback((brand) => {
+    navigateTo('catalog', { catalogParams: { q: '', category: 'All', brand: brand || '' } });
   }, [navigateTo]);
 
   const openProduct = useCallback((productId) => {
     navigateTo('product', { productId });
   }, [navigateTo]);
 
-  // Cart helpers
+  // Cart helpers (color-variant price, MRP, image, and stock cap aware)
   const addToCart = useCallback((product, { size, color, qty = 1, openDrawer = false } = {}) => {
     if (!product) return;
-    if (product.stockCount <= 0) {
-      notify('This item is currently out of stock.', 'error', 'error');
+    if (!customer?.id) {
+      notify('Please sign in to add items to your bag.', 'info');
+      navigateTo('customer-login');
       return;
     }
     const chosenSize = size || product.sizes?.[0] || 'ONE SIZE';
     const chosenColor = color || product.selectedColorDefault || product.colors?.[0] || 'Standard';
+    const variant = getColorVariant(product, chosenColor);
+    const activeColorName = variant ? variant.name : chosenColor;
+    const activePrice = variant ? Number(variant.price) : Number(product.price);
+    const activeMrp = variant ? Number(variant.mrp) : Number(product.mrp || activePrice);
+    const activeStock = variant ? Number(variant.stockCount) : Number(product.stockCount);
+    const activeImg = variant?.images?.[0] || product.images?.[0] || { url: '', style: {} };
+
+    if (activeStock <= 0) {
+      notify(`${activeColorName} is currently out of stock.`, 'error', 'error');
+      return;
+    }
 
     setCart((prev) => {
       const idx = prev.findIndex(
-        (it) => it.productId === product.id && it.size === chosenSize && it.color === chosenColor
+        (it) =>
+          it.productId === product.id &&
+          it.size === chosenSize &&
+          String(it.color).toLowerCase() === String(activeColorName).toLowerCase()
       );
       if (idx > -1) {
-        const nextQty = Math.min(product.stockCount, prev[idx].qty + qty);
+        const nextQty = Math.min(activeStock, prev[idx].qty + qty);
         const updated = [...prev];
-        updated[idx] = { ...updated[idx], qty: nextQty, price: product.price, maxStock: product.stockCount };
+        updated[idx] = {
+          ...updated[idx],
+          qty: nextQty,
+          price: activePrice,
+          mrp: activeMrp,
+          image: activeImg.url || updated[idx].image,
+          imageStyle: activeImg.style || updated[idx].imageStyle,
+          maxStock: activeStock,
+          availableStock: activeStock,
+          outOfStock: false,
+          insufficientStock: nextQty > activeStock,
+          unavailable: false,
+        };
         return updated;
       }
+      const initialQty = Math.min(qty, activeStock);
       return [
         ...prev,
         {
           productId: product.id,
           sku: product.sku,
           name: product.name,
-          image: product.images?.[0]?.url || '',
-          imageStyle: product.images?.[0]?.style || {},
+          image: activeImg.url || '',
+          imageStyle: activeImg.style || {},
           size: chosenSize,
-          color: chosenColor,
-          price: product.price,
-          mrp: product.mrp,
-          qty: Math.min(qty, product.stockCount),
-          maxStock: product.stockCount,
+          color: activeColorName,
+          price: activePrice,
+          mrp: activeMrp,
+          qty: initialQty,
+          maxStock: activeStock,
+          availableStock: activeStock,
+          outOfStock: false,
+          insufficientStock: initialQty > activeStock,
+          unavailable: false,
         },
       ];
     });
-    notify(`Added to bag · ${product.name}`, 'success', 'cart');
+    notify(`Added to bag · ${product.name} (${activeColorName})`, 'success', 'cart');
     if (openDrawer) setCartOpen(true);
-  }, [notify]);
+  }, [customer?.id, navigateTo, notify]);
+
+  const validateCartStock = useCallback(async (itemsOverride = null, { silent = false } = {}) => {
+    const targetItems = itemsOverride !== null ? itemsOverride : cart;
+    if (!targetItems.length) {
+      setCartStockIssues([]);
+      return { valid: true, items: [], issues: [], hasOutOfStock: false, hasStockIssues: false };
+    }
+    if (!silent) setCartCheckingStock(true);
+    try {
+      const [res] = await Promise.all([
+        api.validateCart(slimCartItems(targetItems), customer?.id),
+        refreshProducts(),
+      ]);
+      const nextItems = res.items || [];
+      setCartStockIssues(res.issues || []);
+      if (customer?.id && cartLoadedUserRef.current === customer.id) {
+        skipNextDbSaveRef.current = true;
+      }
+      setCart(nextItems);
+      return res;
+    } catch (err) {
+      console.error('Stock validation failed:', err);
+      return { valid: false, items: targetItems, issues: [{ message: err.message || 'Could not verify stock.' }], hasOutOfStock: false, hasStockIssues: true };
+    } finally {
+      if (!silent) setCartCheckingStock(false);
+    }
+  }, [cart, customer?.id, refreshProducts]);
 
   const updateCartQty = useCallback((productId, size, color, nextQty) => {
+    if (!customer?.id) return;
     setCart((prev) => {
       if (nextQty <= 0) {
         return prev.filter((it) => !(it.productId === productId && it.size === size && it.color === color));
@@ -206,27 +487,52 @@ export function StoreProvider({ children }) {
       return prev.map((it) => {
         if (it.productId === productId && it.size === size && it.color === color) {
           const liveProduct = products.find((p) => p.id === productId);
-          const cap = liveProduct ? liveProduct.stockCount : it.maxStock || 20;
-          return { ...it, qty: Math.min(nextQty, Math.max(1, cap)) };
+          const liveVariant = liveProduct ? getColorVariant(liveProduct, color) : null;
+          const cap = liveVariant
+            ? Number(liveVariant.stockCount)
+            : liveProduct
+            ? Number(liveProduct.stockCount)
+            : it.availableStock ?? it.maxStock ?? 20;
+          const clampedQty = cap > 0 ? Math.min(nextQty, cap) : it.qty;
+          return {
+            ...it,
+            qty: clampedQty,
+            maxStock: cap,
+            availableStock: cap,
+            outOfStock: cap <= 0,
+            insufficientStock: cap > 0 && clampedQty > cap,
+          };
         }
         return it;
       });
     });
-  }, [products]);
+  }, [customer?.id, products]);
 
   const removeFromCart = useCallback((productId, size, color) => {
+    if (!customer?.id) return;
     setCart((prev) =>
       prev.filter((it) => !(it.productId === productId && it.size === size && it.color === color))
     );
-  }, []);
+  }, [customer?.id]);
 
   const clearCart = useCallback(() => {
     setCart([]);
+    setCartStockIssues([]);
     setAppliedCoupon(null);
-  }, []);
+    if (customer?.id) {
+      api.clearCart(customer.id).catch(() => {});
+    } else {
+      writeGuestCart([]);
+    }
+  }, [customer?.id]);
 
-  // Wishlist helper
+  // Wishlist helper (database-backed, tied to signed-in customer account)
   const toggleWishlist = useCallback((productId) => {
+    if (!customer?.id) {
+      notify('Please sign in to save items to your wishlist.', 'info');
+      navigateTo('customer-login');
+      return;
+    }
     setWishlistIds((prev) => {
       const exists = prev.includes(productId);
       if (exists) {
@@ -236,15 +542,61 @@ export function StoreProvider({ children }) {
       notify('Saved to wishlist', 'success', 'wishlist');
       return [productId, ...prev];
     });
-  }, [notify]);
+    api.toggleWishlist(productId)
+      .then((res) => {
+        if (Array.isArray(res.productIds)) {
+          setWishlistIds(res.productIds);
+        }
+      })
+      .catch((err) => {
+        if (err?.status === 401) {
+          clearAuthToken('customer');
+          setCustomer(null);
+          setWishlistIds([]);
+          notify('Please sign in again to update your wishlist.', 'error', 'error');
+          navigateTo('customer-login');
+          return;
+        }
+        api.getWishlist()
+          .then((r) => setWishlistIds(Array.isArray(r.productIds) ? r.productIds : []))
+          .catch(() => {});
+        notify(err.message || 'Could not update wishlist.', 'error', 'error');
+      });
+  }, [customer?.id, navigateTo, notify, setCustomer]);
 
-  // Checkout gate: guests can shop freely, OTP sign-in prompted ONLY at checkout!
-  const proceedToCheckout = useCallback(() => {
-    setCartOpen(false);
+  const signOutCustomer = useCallback(() => {
+    // Keep the customer's saved DB cart & wishlist intact for their next login; clear only local state & server session
+    api.logout('customer').catch(() => {});
+    signOutFirebase().catch(() => {});
+    clearAuthToken('customer');
+    cartLoadedUserRef.current = null;
+    loadedWishlistUserRef.current = null;
+    skipNextDbSaveRef.current = false;
+    setCustomer(null);
+    setCart([]);
+    setCartStockIssues([]);
+    writeGuestCart([]);
+    setWishlistIds([]);
+    setAppliedCoupon(null);
+    setLastConfirmedOrder(null);
+    notify('Signed out of customer account', 'info');
+    navigateTo('home');
+  }, [navigateTo, notify, setCustomer]);
+
+  // Checkout gate: verify live stock against DB BEFORE leaving cart for checkout!
+  const proceedToCheckout = useCallback(async () => {
     if (!cart.length) {
       notify('Your shopping bag is empty.', 'error', 'error');
       return;
     }
+    const validation = await validateCartStock(cart);
+    if (!validation.valid) {
+      setCartOpen(true);
+      const firstIssue = validation.issues?.[0]?.message || 'Some items in your bag are out of stock. Please update your bag before checkout.';
+      notify(firstIssue, 'error', 'error');
+      return;
+    }
+    setCartOpen(false);
     if (!customer) {
       setPendingCheckoutAfterLogin(true);
       navigateTo('customer-login');
@@ -252,15 +604,55 @@ export function StoreProvider({ children }) {
       return;
     }
     navigateTo('checkout');
-  }, [cart.length, customer, navigateTo, notify]);
+  }, [cart, customer, navigateTo, notify, validateCartStock]);
+
+  const hasSeenTour = useCallback((role = 'customer', userId = null) => {
+    try {
+      const key = `${LS_TOUR_PREFIX}${role}:${userId || 'guest'}`;
+      return localStorage.getItem(key) === '1';
+    } catch {
+      return false;
+    }
+  }, []);
+
+  const startTour = useCallback((role = 'customer', userId = null) => {
+    setTourState({ open: true, role, userId: userId || null });
+  }, []);
+
+  const finishTour = useCallback((skipped = false) => {
+    setTourState((prev) => {
+      try {
+        const key = `${LS_TOUR_PREFIX}${prev.role}:${prev.userId || 'guest'}`;
+        localStorage.setItem(key, '1');
+      } catch {}
+      return { ...prev, open: false };
+    });
+    if (skipped) {
+      notify('Tour skipped. Replay it anytime from My Account.', 'info');
+    } else {
+      notify('Tour complete — enjoy exploring SHINE!', 'success');
+    }
+  }, [notify]);
 
   const cartCount = cart.reduce((acc, it) => acc + it.qty, 0);
-  const cartSubtotal = cart.reduce((acc, it) => acc + it.price * it.qty, 0);
-  const cartDiscount = appliedCoupon
+  const cartSubtotal = cart.reduce(
+    (acc, it) => (it.outOfStock || it.unavailable ? acc : acc + it.price * it.qty),
+    0
+  );
+  const isCouponEligible =
+    appliedCoupon && cartSubtotal >= Number(appliedCoupon.minCartValue || 0) && !appliedCoupon.usedByUser;
+  const cartDiscount = isCouponEligible
     ? Math.min(Math.round((cartSubtotal * appliedCoupon.discountPercent) / 100), appliedCoupon.maxDiscount)
     : 0;
   const cartShipping = cartSubtotal === 0 ? 0 : cartSubtotal - cartDiscount >= 799 ? 0 : 49;
   const cartTotal = Math.max(0, cartSubtotal - cartDiscount + cartShipping);
+
+  useEffect(() => {
+    if (appliedCoupon && cartSubtotal > 0 && cartSubtotal < Number(appliedCoupon.minCartValue || 0)) {
+      setAppliedCoupon(null);
+      notify(`Coupon ${appliedCoupon.code} removed (min order ₹${appliedCoupon.minCartValue}).`, 'info');
+    }
+  }, [cartSubtotal, appliedCoupon, notify]);
 
   const value = {
     booting,
@@ -275,9 +667,12 @@ export function StoreProvider({ children }) {
     setCatalogParams,
     pendingCheckoutAfterLogin,
     setPendingCheckoutAfterLogin,
+    pendingRegisterPhone,
+    setPendingRegisterPhone,
     meta,
     categories,
     products,
+    brands,
     coupons,
     customer,
     setCustomer,
@@ -289,6 +684,10 @@ export function StoreProvider({ children }) {
     cartDiscount,
     cartShipping,
     cartTotal,
+    cartStockIssues,
+    cartCheckingStock,
+    cartReady,
+    validateCartStock,
     appliedCoupon,
     setAppliedCoupon,
     wishlistIds,
@@ -304,17 +703,25 @@ export function StoreProvider({ children }) {
     setLastConfirmedOrder,
     notify,
     refreshProducts,
+    refreshBrands,
+    refreshCoupons,
     refreshCustomerProfile,
     navigateTo,
     openCategory,
     openSearch,
+    openBrand,
     openProduct,
     addToCart,
     updateCartQty,
     removeFromCart,
     clearCart,
     toggleWishlist,
+    signOutCustomer,
     proceedToCheckout,
+    tourState,
+    hasSeenTour,
+    startTour,
+    finishTour,
   };
 
   return <StoreContext.Provider value={value}>{children}</StoreContext.Provider>;

@@ -1,5 +1,5 @@
 from django.core.management.base import BaseCommand
-from store.models import Category, Product, Coupon, CustomerProfile
+from store.models import Category, Brand, Product, Coupon, CustomerProfile
 
 
 class Command(BaseCommand):
@@ -40,6 +40,9 @@ class Command(BaseCommand):
             ("SHN-FW-7710", "SHINE Women Horsebit Detail Chunky Platform Loafers", "SHINE Studio", "Footwear", "Loafers", "Women", 799, 1499, 11, True, ["Black"], ["UK 4", "UK 5", "UK 6", "UK 7", "UK 8"]),
             ("SHN-WD-5520", "SHINE Women Charcoal Satin Lace Trim Slip Dress", "SHINE Atelier", "Women", "Dresses", "Women", 1199, 2199, 9, True, ["Charcoal", "Ivory"], ["XS", "S", "M", "L"]),
         ]
+        for bname in ["SHINE", "SHINE Atelier", "SHINE Denim", "SHINE Essentials", "SHINE Street", "SHINE Studio"]:
+            Brand.objects.get_or_create(name=bname)
+
         for sku, name, brand, cat_name, sub, gender, price, mrp, stock, trending, colors, sizes in products:
             Product.objects.get_or_create(
                 sku=sku,

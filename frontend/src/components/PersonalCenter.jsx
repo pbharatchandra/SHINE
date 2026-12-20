@@ -13,12 +13,19 @@ import {
   Trash2,
   Plus,
   ShoppingCart,
+  Compass,
+  Settings,
+  Volume2,
+  VolumeX,
 } from 'lucide-react';
 import { useStore } from '../context/StoreContext.jsx';
 import { api } from '../utils/api.js';
+import { playChime } from '../utils/sound.js';
+import { getPriceRange } from '../utils/variants.js';
 import AddressModal from './AddressModal.jsx';
 import ProductCard from './ProductCard.jsx';
 import SafeImage from './SafeImage.jsx';
+import WriteReviewModal from './WriteReviewModal.jsx';
 
 const SIDEBAR_GROUPS = [
   {
@@ -49,7 +56,10 @@ const SIDEBAR_GROUPS = [
   },
   {
     title: 'Customer Service',
-    items: [{ id: 'care', label: 'Customer Care', icon: Headphones }],
+    items: [
+      { id: 'care', label: 'Customer Care', icon: Headphones },
+      { id: 'settings', label: 'Settings', icon: Settings },
+    ],
   },
   {
     title: 'Policy',
@@ -68,11 +78,16 @@ export default function PersonalCenter() {
     wishlistIds,
     recentlyViewedIds,
     toggleWishlist,
+    signOutCustomer,
     addToCart,
     refreshProducts,
+    refreshCoupons,
     navigateTo,
     notify,
     setChatOpen,
+    startTour,
+    soundMuted,
+    setSoundMuted,
   } = useStore();
 
   const [profileForm, setProfileForm] = useState(customer || {});
@@ -84,6 +99,7 @@ export default function PersonalCenter() {
   const [cardInput, setCardInput] = useState({ last4: '', holderName: '', expiry: '' });
   const [orders, setOrders] = useState([]);
   const [cancellingId, setCancellingId] = useState(null);
+  const [reviewTarget, setReviewTarget] = useState(null); // { product, eligibility, cloudinaryConfigured }
 
   useEffect(() => {
     if (!customer) {
@@ -94,7 +110,8 @@ export default function PersonalCenter() {
     api.getAddresses(customer.id).then((r) => setAddresses(r.addresses || [])).catch(() => {});
     api.getSavedCards(customer.id).then((r) => setSavedCards(r.cards || [])).catch(() => {});
     api.getOrders(customer.id).then((r) => setOrders(r.orders || [])).catch(() => {});
-  }, [customer?.id, accountTab]);
+    refreshCoupons(customer.id);
+  }, [customer?.id, accountTab, refreshCoupons]);
 
   if (!customer) return null;
 
@@ -158,11 +175,11 @@ export default function PersonalCenter() {
       const res = await api.cancelRefundOrder(orderId);
       setOrders((prev) => prev.map((o) => (o.id === orderId ? res.order : o)));
       if (res.user) setCustomer(res.user);
-      await refreshProducts();
+      await Promise.all([refreshProducts(), refreshCoupons(customer.id)]);
       notify(
         res.refunded
-          ? `Order ${orderId} cancelled · ₹${res.order.total} Refunded (${res.refundId}) & inventory restocked.`
-          : `Order ${orderId} cancelled & inventory restocked.`,
+          ? `Order ${orderId} cancelled · ₹${res.order.total} Refunded (${res.refundId}).`
+          : `Order ${orderId} cancelled.`,
         'success',
         'refund'
       );
@@ -170,6 +187,31 @@ export default function PersonalCenter() {
       notify(err.message, 'error', 'error');
     } finally {
       setCancellingId(null);
+    }
+  };
+
+  const handleOpenOrderItemReview = async (order, item) => {
+    try {
+      const res = await api.getProductReviews(item.productId, { userId: customer.id });
+      if (res?.eligibility?.alreadyReviewed) {
+        notify('You have already reviewed this product.', 'info');
+        return;
+      }
+      const matchedProduct = products.find((p) => p.id === item.productId) || {
+        id: item.productId,
+        name: item.name,
+      };
+      setReviewTarget({
+        product: matchedProduct,
+        eligibility: {
+          ...res?.eligibility,
+          orderId: res?.eligibility?.orderId || order.id,
+          variant: { color: item.color, size: item.size },
+        },
+        cloudinaryConfigured: res?.cloudinaryConfigured ?? true,
+      });
+    } catch (err) {
+      notify(err.message || 'Unable to open review form right now.', 'error', 'error');
     }
   };
 
@@ -217,16 +259,26 @@ export default function PersonalCenter() {
               </div>
             ))}
 
-            <button
-              onClick={() => {
-                setCustomer(null);
-                notify('Signed out of customer account', 'info');
-                navigateTo('home');
-              }}
-              className="text-xs font-bold text-neutral-900 hover:text-red-600 pt-2 block"
-            >
-              Sign out
-            </button>
+            <div className="pt-3 border-t border-neutral-100 space-y-2.5">
+              <button
+                type="button"
+                onClick={() => {
+                  navigateTo('home');
+                  setTimeout(() => startTour('customer', customer?.id), 350);
+                }}
+                className="w-full flex items-center gap-2 px-2.5 py-2 border border-neutral-300 text-xs font-medium text-neutral-800 hover:border-neutral-950 hover:text-neutral-950 transition-colors"
+              >
+                <Compass className="w-3.5 h-3.5 shrink-0" />
+                <span>Take Store Tour</span>
+              </button>
+
+              <button
+                onClick={signOutCustomer}
+                className="text-xs font-bold text-neutral-900 hover:text-red-600 px-2.5 block"
+              >
+                Sign out
+              </button>
+            </div>
           </aside>
 
           {/* Right Panel Content */}
@@ -454,28 +506,49 @@ export default function PersonalCenter() {
             {/* COUPONS */}
             {accountTab === 'coupons' && (
               <div className="bg-white border border-neutral-200/80 p-6 sm:p-7">
-                <h1 className="font-display text-lg font-bold text-neutral-950 mb-5">My Coupons</h1>
+                <div className="flex flex-wrap items-baseline justify-between gap-2 mb-5">
+                  <h1 className="font-display text-lg font-bold text-neutral-950">My Coupons</h1>
+                  <span className="text-[11px] text-neutral-500">Each coupon can be redeemed once per account</span>
+                </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  {coupons.map((c) => (
-                    <div key={c.code} className="border border-neutral-200 p-4 flex items-center justify-between gap-3">
-                      <div>
-                        <p className="font-mono text-sm font-bold text-neutral-950">{c.code}</p>
-                        <p className="text-xs text-neutral-600 mt-0.5">{c.label}</p>
-                        <p className="text-[11px] text-neutral-400 mt-1 tabular-nums">
-                          Min order ₹{c.minCartValue} · Max off ₹{c.maxDiscount}
-                        </p>
-                      </div>
-                      <button
-                        onClick={() => {
-                          if (navigator.clipboard) navigator.clipboard.writeText(c.code).catch(() => {});
-                          notify(`Copied ${c.code}`, 'success');
-                        }}
-                        className="px-3 py-1.5 border border-neutral-950 text-[11px] font-semibold hover:bg-neutral-950 hover:text-white transition-colors"
+                  {coupons.map((c) => {
+                    const used = Boolean(c.usedByUser);
+                    return (
+                      <div
+                        key={c.code}
+                        className={`border p-4 flex items-center justify-between gap-3 ${
+                          used ? 'border-neutral-200 bg-neutral-50 text-neutral-400' : 'border-neutral-200'
+                        }`}
                       >
-                        Copy
-                      </button>
-                    </div>
-                  ))}
+                        <div>
+                          <p className={`font-mono text-sm font-bold ${used ? 'text-neutral-500' : 'text-neutral-950'}`}>
+                            {c.code}
+                          </p>
+                          <p className="text-xs text-neutral-600 mt-0.5">{c.label}</p>
+                          <p className="text-[11px] text-neutral-400 mt-1 tabular-nums">
+                            {used
+                              ? `Already redeemed${c.usedOrderId ? ` (${c.usedOrderId})` : ''} · 1 use per account`
+                              : `Min order ₹${c.minCartValue} · Max off ₹${c.maxDiscount} · 1 use per account`}
+                          </p>
+                        </div>
+                        {used ? (
+                          <span className="px-3 py-1.5 border border-neutral-300 text-[11px] font-semibold text-neutral-500 uppercase tracking-wider shrink-0">
+                            Used
+                          </span>
+                        ) : (
+                          <button
+                            onClick={() => {
+                              if (navigator.clipboard) navigator.clipboard.writeText(c.code).catch(() => {});
+                              notify(`Copied ${c.code}`, 'success');
+                            }}
+                            className="px-3 py-1.5 border border-neutral-950 text-[11px] font-semibold hover:bg-neutral-950 hover:text-white transition-colors shrink-0"
+                          >
+                            Copy
+                          </button>
+                        )}
+                      </div>
+                    );
+                  })}
                 </div>
               </div>
             )}
@@ -549,7 +622,7 @@ export default function PersonalCenter() {
                           {order.items.map((it, idx) => (
                             <div key={idx} className="flex items-center gap-3">
                               <div className="w-12 h-14 bg-neutral-100 overflow-hidden shrink-0">
-                                <SafeImage src={it.image} alt={it.name} className="w-full h-full object-cover" style={it.imageStyle} />
+                                <SafeImage src={it.image} alt={it.name} width={200} className="w-full h-full object-cover" style={it.imageStyle} />
                               </div>
                               <div className="flex-1 min-w-0">
                                 <p className="font-medium text-neutral-900 truncate">{it.name}</p>
@@ -557,9 +630,20 @@ export default function PersonalCenter() {
                                   {it.color} · {it.size} · Qty {it.qty}
                                 </p>
                               </div>
-                              <span className="font-bold text-neutral-900 tabular-nums">
-                                ₹{(it.unitPrice * it.qty).toLocaleString('en-IN')}
-                              </span>
+                              <div className="flex flex-col items-end gap-1 shrink-0">
+                                <span className="font-bold text-neutral-900 tabular-nums">
+                                  ₹{(it.unitPrice * it.qty).toLocaleString('en-IN')}
+                                </span>
+                                {order.orderStatus !== 'CANCELLED' && (
+                                  <button
+                                    type="button"
+                                    onClick={() => handleOpenOrderItemReview(order, it)}
+                                    className="text-[11px] font-semibold text-neutral-800 underline underline-offset-2 hover:text-neutral-950"
+                                  >
+                                    Write a Review
+                                  </button>
+                                )}
+                              </div>
                             </div>
                           ))}
                         </div>
@@ -569,7 +653,7 @@ export default function PersonalCenter() {
                             Total: <strong className="text-neutral-950 tabular-nums">₹{order.total.toLocaleString('en-IN')}</strong>
                             {order.refundId && (
                               <span className="ml-3 text-[11px] text-blue-700 font-mono">
-                                Refund Ref: {order.refundId} · Stock Restocked
+                                Refund Ref: {order.refundId}
                               </span>
                             )}
                           </div>
@@ -596,16 +680,16 @@ export default function PersonalCenter() {
               <div className="space-y-8">
                 <div className="bg-white border border-neutral-200/80 p-6 sm:p-7">
                   <h1 className="font-display text-lg font-bold text-neutral-950 text-center mb-6">
-                    My Wishlist ({wishlistProducts.length})
+                    My Wishlist ({wishlistProducts.length > 5 ? '5+' : wishlistProducts.length})
                   </h1>
                   {wishlistProducts.length === 0 ? (
                     <p className="text-xs text-center text-neutral-500 py-8">Your wishlist is empty.</p>
                   ) : (
                     <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4">
                       {wishlistProducts.map((p) => (
-                        <div key={p.id} className="group">
+                        <div key={p.id} data-cursor-theme="liked" className="group">
                           <div className="relative aspect-[3/4] bg-neutral-100 overflow-hidden">
-                            <SafeImage src={p.images?.[0]?.url} alt={p.name} className="w-full h-full object-cover" style={p.images?.[0]?.style} />
+                            <SafeImage src={p.images?.[0]?.url} alt={p.name} width={480} className="w-full h-full object-cover" style={p.images?.[0]?.style} />
                             <button
                               onClick={() => toggleWishlist(p.id)}
                               aria-label="Remove from wishlist"
@@ -615,11 +699,28 @@ export default function PersonalCenter() {
                             </button>
                           </div>
                           <p className="mt-2 text-xs font-medium truncate">{p.name}</p>
-                          <div className="mt-1 flex items-center justify-between">
-                            <span className="text-xs font-bold text-orange-600 tabular-nums">₹{p.price}</span>
+                          <div className="mt-1 flex items-center justify-between gap-2">
+                            <div className="min-w-0">
+                              {(() => {
+                                const pr = getPriceRange(p);
+                                return (
+                                  <span className="text-xs font-bold text-orange-600 tabular-nums">
+                                    {pr.hasRange && (
+                                      <span className="text-[10px] font-normal text-neutral-500 mr-1">from</span>
+                                    )}
+                                    ₹{Number(pr.minPrice || p.price).toLocaleString('en-IN')}
+                                  </span>
+                                );
+                              })()}
+                              {(p.colors?.length || 0) > 1 && (
+                                <span className="ml-1.5 text-[10px] text-neutral-400 tabular-nums">
+                                  {p.colors.length} colors
+                                </span>
+                              )}
+                            </div>
                             <button
                               onClick={() => addToCart(p, { qty: 1 })}
-                              className="h-7 px-2.5 rounded-full border border-neutral-300 hover:bg-neutral-950 hover:text-white transition-colors"
+                              className="h-7 px-2.5 rounded-full border border-neutral-300 hover:bg-neutral-950 hover:text-white transition-colors shrink-0"
                             >
                               <ShoppingCart className="w-3.5 h-3.5" />
                             </button>
@@ -657,6 +758,64 @@ export default function PersonalCenter() {
               </div>
             )}
 
+            {/* SETTINGS */}
+            {accountTab === 'settings' && (
+              <div className="bg-white border border-neutral-200/80 p-6 sm:p-7 space-y-6">
+                <div className="pb-4 border-b border-neutral-100">
+                  <h1 className="font-display text-lg font-bold text-neutral-950">Settings</h1>
+                  <p className="text-xs text-neutral-500 mt-1">Manage audio preferences and app guidance.</p>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-4 border border-neutral-200 p-4">
+                  <div className="flex items-start gap-3">
+                    <div className="mt-0.5 text-neutral-800">
+                      {soundMuted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
+                    </div>
+                    <div>
+                      <p className="text-xs font-bold text-neutral-950">Notification Sounds</p>
+                      <p className="text-[11px] text-neutral-500 mt-0.5">
+                        Play subtle audio chimes for bag updates, voice search, OTP login, and order confirmations.
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-3 shrink-0">
+                    {!soundMuted && (
+                      <button
+                        type="button"
+                        onClick={() => playChime('cart', false)}
+                        className="px-3 py-1.5 border border-neutral-300 text-[11px] font-medium text-neutral-700 hover:border-neutral-950 hover:text-neutral-950 transition-colors"
+                      >
+                        Test Sound
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={!soundMuted}
+                      aria-label="Toggle notification sounds"
+                      onClick={() => {
+                        const nextMuted = !soundMuted;
+                        setSoundMuted(nextMuted);
+                        if (!nextMuted) playChime('cart', false);
+                      }}
+                      className={`relative w-11 h-6 rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-950 focus-visible:ring-offset-1 ${
+                        !soundMuted ? 'bg-neutral-950' : 'bg-neutral-300'
+                      }`}
+                    >
+                      <span
+                        className={`block w-4 h-4 rounded-full bg-white shadow transition-transform ${
+                          !soundMuted ? 'translate-x-6' : 'translate-x-1'
+                        }`}
+                      />
+                    </button>
+                    <span className="text-[11px] font-semibold w-7 text-neutral-800">
+                      {!soundMuted ? 'On' : 'Off'}
+                    </span>
+                  </div>
+                </div>
+              </div>
+            )}
+
             {/* CARE & POLICY */}
             {(accountTab === 'care' || accountTab === 'policy') && (
               <div className="bg-white border border-neutral-200/80 p-6 sm:p-7 text-xs text-neutral-600 space-y-4 leading-relaxed">
@@ -666,8 +825,7 @@ export default function PersonalCenter() {
                 <p>
                   Orders confirmed through Razorpay Test Mode or Cash on Delivery can be cancelled prior to delivery from
                   <strong> All Orders</strong>. On cancellation, online payments automatically transition to{' '}
-                  <strong>Refunded</strong> with a generated refund reference ID, the amount credits to your SHINE Wallet,
-                  and every item&apos;s stock count is immediately restored in inventory.
+                  <strong>Refunded</strong> with a generated refund reference ID and the amount credits to your SHINE Wallet.
                 </p>
                 <p>Need help choosing a size or tracking an order?</p>
                 <button
@@ -690,6 +848,14 @@ export default function PersonalCenter() {
           setEditingAddr(null);
         }}
         onSave={handleSaveAddress}
+      />
+
+      <WriteReviewModal
+        open={Boolean(reviewTarget)}
+        product={reviewTarget?.product}
+        eligibility={reviewTarget?.eligibility}
+        cloudinaryConfigured={reviewTarget?.cloudinaryConfigured ?? true}
+        onClose={() => setReviewTarget(null)}
       />
     </div>
   );

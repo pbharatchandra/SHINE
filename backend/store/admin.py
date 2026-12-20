@@ -1,5 +1,5 @@
 from django.contrib import admin
-from .models import CustomerProfile, Address, Category, Product, Coupon, Order, OrderItem, InventoryLog
+from .models import CustomerProfile, Address, Category, Brand, Product, Coupon, Order, OrderItem, InventoryLog, CartItem, Review, ReviewVote, SavedCard, WishlistItem
 
 
 class OrderItemInline(admin.TabularInline):
@@ -10,8 +10,8 @@ class OrderItemInline(admin.TabularInline):
 
 @admin.register(Product)
 class ProductAdmin(admin.ModelAdmin):
-    list_display = ("sku", "name", "category", "gender", "price", "mrp", "stock_count", "trending", "is_new")
-    list_filter = ("category", "gender", "trending", "is_new", "occasion")
+    list_display = ("sku", "name", "brand", "category", "gender", "price", "mrp", "stock_count", "trending", "is_new")
+    list_filter = ("brand", "category", "gender", "trending", "is_new", "occasion")
     search_fields = ("sku", "name", "brand")
     list_editable = ("price", "stock_count", "trending")
 
@@ -45,4 +45,10 @@ class InventoryLogAdmin(admin.ModelAdmin):
 admin.site.register(CustomerProfile)
 admin.site.register(Address)
 admin.site.register(Category)
+admin.site.register(Brand)
 admin.site.register(Coupon)
+admin.site.register(CartItem)
+admin.site.register(Review)
+admin.site.register(ReviewVote)
+admin.site.register(SavedCard)
+admin.site.register(WishlistItem)

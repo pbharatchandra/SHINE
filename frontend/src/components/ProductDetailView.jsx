@@ -12,11 +12,15 @@ import {
   Plus,
   X,
   Play,
+  Star,
 } from 'lucide-react';
 import { useStore } from '../context/StoreContext.jsx';
 import { api, resolveMediaUrl } from '../utils/api.js';
+import { getColorVariant } from '../utils/variants.js';
+import { optimizeCloudinaryVideoUrl } from '../utils/imageCompression.js';
 import SafeImage from './SafeImage.jsx';
 import ProductCard from './ProductCard.jsx';
+import ProductReviewsSection from './ProductReviewsSection.jsx';
 
 export default function ProductDetailView() {
   const {
@@ -27,6 +31,7 @@ export default function ProductDetailView() {
     addToCart,
     navigateTo,
     openCategory,
+    openBrand,
     notify,
   } = useStore();
 
@@ -40,16 +45,22 @@ export default function ProductDetailView() {
   const [editingPin, setEditingPin] = useState(false);
   const [descOpen, setDescOpen] = useState(true);
   const [zoomOpen, setZoomOpen] = useState(false);
+  const [reviewsDrawerOpen, setReviewsDrawerOpen] = useState(false);
+  const [reviewStats, setReviewStats] = useState(null);
 
   useEffect(() => {
     let alive = true;
     const local = products.find((p) => p.id === selectedProductId);
     if (local) {
       setProduct(local);
-      setSelectedColor(local.selectedColorDefault || local.colors?.[0] || 'Standard');
-      setSelectedSize(local.sizes?.[0] || 'ONE SIZE');
-      setImgIdx(0);
-      setQty(1);
+      setSelectedColor((prev) =>
+        prev && (local.colors || []).some((c) => c.toLowerCase() === prev.toLowerCase())
+          ? prev
+          : local.selectedColorDefault || local.colors?.[0] || 'Standard'
+      );
+      setSelectedSize((prev) =>
+        prev && (local.sizes || []).includes(prev) ? prev : local.sizes?.[0] || 'ONE SIZE'
+      );
     }
     if (selectedProductId) {
       api.getProductDetail(selectedProductId)
@@ -57,13 +68,26 @@ export default function ProductDetailView() {
           if (!alive) return;
           setProduct(res.product);
           setRecommended(res.recommended || []);
-          setSelectedColor(res.product.selectedColorDefault || res.product.colors?.[0] || 'Standard');
-          setSelectedSize(res.product.sizes?.[0] || 'ONE SIZE');
+          setSelectedColor((prev) =>
+            prev && (res.product.colors || []).some((c) => c.toLowerCase() === prev.toLowerCase())
+              ? prev
+              : res.product.selectedColorDefault || res.product.colors?.[0] || 'Standard'
+          );
+          setSelectedSize((prev) =>
+            prev && (res.product.sizes || []).includes(prev) ? prev : res.product.sizes?.[0] || 'ONE SIZE'
+          );
         })
         .catch(() => {});
     }
     return () => { alive = false; };
   }, [selectedProductId, products]);
+
+  useEffect(() => {
+    setImgIdx(0);
+    setQty(1);
+    setSelectedColor('');
+    setSelectedSize('');
+  }, [selectedProductId]);
 
   if (!product) {
     return (
@@ -73,11 +97,21 @@ export default function ProductDetailView() {
     );
   }
 
-  const baseImages = product.images?.length ? product.images : [{ url: '', style: {} }];
-  const previewUrl = resolveMediaUrl(product.previewMediaUrl || '');
+  const activeVariant = getColorVariant(product, selectedColor);
+  const variantImages = activeVariant?.images?.length ? activeVariant.images : [];
+  const baseImages = variantImages.length
+    ? variantImages
+    : product.images?.length
+      ? product.images
+      : [{ url: '', style: {} }];
+  const rawPreviewUrl = resolveMediaUrl(product.previewMediaUrl || '');
   const detectedPreviewType =
     product.previewMediaType ||
-    (previewUrl.split('?')[0].toLowerCase().match(/\.(mp4|webm|mov)$/) ? 'video' : 'gif');
+    (rawPreviewUrl.split('?')[0].toLowerCase().match(/\.(mp4|webm|mov)$/) ? 'video' : 'gif');
+  const previewUrl =
+    detectedPreviewType === 'video'
+      ? optimizeCloudinaryVideoUrl(rawPreviewUrl, { width: 960 })
+      : rawPreviewUrl;
   const galleryItems = previewUrl
     ? [
         ...baseImages.map((im) => ({ ...im, kind: 'image' })),
@@ -86,7 +120,13 @@ export default function ProductDetailView() {
     : baseImages.map((im) => ({ ...im, kind: 'image' }));
   const activeImg = galleryItems[imgIdx % galleryItems.length];
   const isWishlisted = wishlistIds.includes(product.id);
-  const outOfStock = Number(product.stockCount) <= 0;
+  const activePrice = activeVariant ? Number(activeVariant.price) : Number(product.price);
+  const activeMrp = activeVariant
+    ? Number(activeVariant.mrp ?? activeVariant.price)
+    : Number(product.mrp ?? product.price);
+  const activeStock = activeVariant ? Number(activeVariant.stockCount) : Number(product.stockCount);
+  const discountPct = activeMrp > activePrice ? Math.round(((activeMrp - activePrice) / activeMrp) * 100) : 0;
+  const outOfStock = activeStock <= 0;
 
   // Deterministic delivery estimate from pincode
   const deliveryDate = (() => {
@@ -131,7 +171,13 @@ export default function ProductDetailView() {
                 {im.kind === 'video' ? (
                   <video src={im.url} muted playsInline preload="metadata" className="w-full h-full object-cover" />
                 ) : (
-                  <SafeImage src={im.url} alt={`${product.name} view ${i + 1}`} className="w-full h-full object-cover" style={im.style} />
+                  <SafeImage
+                    src={im.url}
+                    alt={`${product.name} view ${i + 1}`}
+                    width={180}
+                    className="w-full h-full object-cover"
+                    style={im.style}
+                  />
                 )}
                 {im.kind !== 'image' && (
                   <span className="absolute inset-0 bg-black/30 flex items-center justify-center">
@@ -143,7 +189,10 @@ export default function ProductDetailView() {
           </div>
 
           {/* Primary Image / Video Stage */}
-          <div className="relative aspect-[3/4] bg-neutral-100 overflow-hidden order-1 sm:order-2 group">
+          <div
+            data-cursor-theme={isWishlisted ? 'liked' : undefined}
+            className="relative aspect-[3/4] bg-neutral-100 overflow-hidden order-1 sm:order-2 group"
+          >
             {activeImg.kind === 'video' ? (
               <video
                 key={activeImg.url}
@@ -161,6 +210,9 @@ export default function ProductDetailView() {
                   src={activeImg.url}
                   alt={product.name}
                   loading="eager"
+                  width={1200}
+                  srcSetWidths={[600, 900, 1200]}
+                  sizes="(max-width: 1024px) 100vw, 55vw"
                   className="w-full h-full object-cover cursor-zoom-in transition-transform duration-300"
                   style={activeImg.style}
                 />
@@ -195,6 +247,13 @@ export default function ProductDetailView() {
         {/* Right: Contiguous Purchase Module */}
         <div className="space-y-6">
           <div>
+            <button
+              type="button"
+              onClick={() => openBrand(product.brand || 'SHINE')}
+              className="text-[11px] font-bold uppercase tracking-[0.14em] text-neutral-500 hover:text-neutral-950 hover:underline mb-1"
+            >
+              {product.brand || 'SHINE'}
+            </button>
             <div className="flex items-start justify-between gap-4">
               <h1 className="font-display text-lg sm:text-xl font-bold text-neutral-950 leading-snug">
                 {product.name}
@@ -208,30 +267,59 @@ export default function ProductDetailView() {
                 <Share2 className="w-4 h-4" />
               </button>
             </div>
-            <p className="text-[11px] text-neutral-500 mt-1">
-              Product code: <span className="font-mono">{product.sku}</span>
-            </p>
+            <div className="mt-1.5 flex flex-wrap items-center gap-3">
+              <p className="text-[11px] text-neutral-500">
+                Product code: <span className="font-mono">{product.sku}</span>
+              </p>
+              <button
+                type="button"
+                onClick={() => {
+                  if (typeof window !== 'undefined' && window.innerWidth >= 1024) {
+                    setReviewsDrawerOpen(true);
+                  } else {
+                    document.getElementById('ratings-and-reviews')?.scrollIntoView({ behavior: 'smooth' });
+                  }
+                }}
+                className="inline-flex items-center gap-1.5 px-2 py-0.5 border border-neutral-300 hover:border-neutral-950 text-[11px] font-semibold text-neutral-950 transition-colors tabular-nums"
+              >
+                <span>{(reviewStats?.totalReviews > 0 ? reviewStats.avgRating : product.rating || 4.5).toFixed(1)}</span>
+                <Star className="w-3 h-3 fill-neutral-950 text-neutral-950" />
+                <span className="text-neutral-300">|</span>
+                <span className="text-neutral-600 font-medium">
+                  {reviewStats?.totalReviews ?? product.reviewsCount ?? 0} reviews
+                </span>
+              </button>
+            </div>
 
             <div className="mt-3 flex flex-wrap items-baseline gap-2.5">
               <span className="text-xl font-bold text-orange-600 tabular-nums">
-                ₹{Number(product.price).toLocaleString('en-IN')}
+                ₹{activePrice.toLocaleString('en-IN')}
               </span>
-              {product.mrp > product.price && (
-                <span className="text-sm text-neutral-400 line-through tabular-nums">
-                  ₹{Number(product.mrp).toLocaleString('en-IN')}
-                </span>
+              {activeMrp > activePrice && (
+                <>
+                  <span className="text-sm text-neutral-400 line-through tabular-nums">
+                    ₹{activeMrp.toLocaleString('en-IN')}
+                  </span>
+                  <span className="text-xs font-semibold text-neutral-900 tabular-nums">
+                    ({discountPct}% OFF)
+                  </span>
+                </>
               )}
               <span className="text-[11px] text-neutral-500">Price inclusive of all taxes</span>
             </div>
-            <p className="mt-1.5 text-xs text-neutral-600 tabular-nums">
-              {outOfStock ? (
-                <span className="text-red-600 font-semibold">Out of stock</span>
-              ) : product.stockCount <= 12 ? (
-                <span className="text-orange-700 font-medium">Only {product.stockCount} left in stock</span>
-              ) : (
-                <span className="text-emerald-700 font-medium">In stock · {product.stockCount} available</span>
-              )}
-            </p>
+            {outOfStock ? (
+              <p className="mt-1.5 text-xs tabular-nums">
+                <span className="font-semibold" style={{ color: '#FB2C36' }}>
+                  Out of stock in {selectedColor}
+                </span>
+              </p>
+            ) : activeStock < 5 ? (
+              <p className="mt-1.5 text-xs tabular-nums">
+                <span className="font-semibold" style={{ color: '#FB2C36' }}>
+                  Hurry, Only {activeStock} left!
+                </span>
+              </p>
+            ) : null}
           </div>
 
           {/* Color Selector */}
@@ -246,19 +334,36 @@ export default function ProductDetailView() {
               </button>
             </div>
             <div className="flex flex-wrap gap-2">
-              {(product.colors || ['Standard']).map((c) => (
-                <button
-                  key={c}
-                  onClick={() => setSelectedColor(c)}
-                  className={`px-3 py-1.5 border text-xs font-medium transition-all ${
-                    selectedColor === c
-                      ? 'border-neutral-950 bg-neutral-950 text-white'
-                      : 'border-neutral-300 text-neutral-800 hover:border-neutral-950'
-                  }`}
-                >
-                  {c}
-                </button>
-              ))}
+              {(product.colors || ['Standard']).map((c) => {
+                const cVar = getColorVariant(product, c);
+                const cOut = Number(cVar?.stockCount ?? product.stockCount ?? 0) <= 0;
+                const isActive = selectedColor === c;
+                return (
+                  <button
+                    key={c}
+                    onClick={() => {
+                      setSelectedColor(c);
+                      setImgIdx(0);
+                      const nextStock = Number(cVar?.stockCount ?? product.stockCount ?? 0);
+                      setQty((q) => (nextStock > 0 ? Math.min(q, nextStock) : 1));
+                    }}
+                    className={`px-3 py-1.5 border text-xs font-medium transition-all ${
+                      isActive
+                        ? 'border-neutral-950 bg-neutral-950 text-white'
+                        : cOut
+                          ? 'border-neutral-200 text-neutral-400 line-through hover:border-neutral-400'
+                          : 'border-neutral-300 text-neutral-800 hover:border-neutral-950'
+                    }`}
+                    title={
+                      cVar
+                        ? `${c} · ₹${Number(cVar.price).toLocaleString('en-IN')}${cOut ? ' (Out of stock)' : ''}`
+                        : c
+                    }
+                  >
+                    {c}
+                  </button>
+                );
+              })}
             </div>
           </div>
 
@@ -295,9 +400,10 @@ export default function ProductDetailView() {
               </button>
               <span className="w-10 text-center text-xs font-semibold tabular-nums">{qty}</span>
               <button
-                onClick={() => setQty((q) => Math.min(Math.max(1, product.stockCount), q + 1))}
+                onClick={() => setQty((q) => Math.min(Math.max(1, activeStock), q + 1))}
+                disabled={outOfStock || qty >= activeStock}
                 aria-label="Increase quantity"
-                className="w-8 h-8 flex items-center justify-center text-neutral-700 hover:bg-neutral-100"
+                className="w-8 h-8 flex items-center justify-center text-neutral-700 hover:bg-neutral-100 disabled:opacity-35 disabled:cursor-not-allowed"
               >
                 <Plus className="w-3.5 h-3.5" />
               </button>
@@ -317,6 +423,7 @@ export default function ProductDetailView() {
             </button>
             <button
               onClick={() => toggleWishlist(product.id)}
+              data-cursor-theme={isWishlisted ? 'liked' : undefined}
               aria-label="Toggle wishlist"
               className="w-12 h-12 rounded-full border border-neutral-300 flex items-center justify-center hover:border-neutral-950 transition-colors shrink-0"
             >
@@ -378,7 +485,7 @@ export default function ProductDetailView() {
                 <RotateCcw className="w-4 h-4 mt-0.5 text-neutral-800 shrink-0" />
                 <div>
                   <p className="font-semibold text-neutral-950">7 day Return and Exchange</p>
-                  <p className="text-[11px] text-neutral-500">Instant refund status &amp; automatic stock restock on order cancellation.</p>
+                  <p className="text-[11px] text-neutral-500">Instant refund status on order cancellation.</p>
                 </div>
               </div>
               <div className="flex items-center gap-3">
@@ -420,6 +527,7 @@ export default function ProductDetailView() {
                   <table className="w-full border-collapse">
                     <tbody>
                       {[
+                        ['Brand', product.brand || 'SHINE'],
                         ['Occasion', product.occasion],
                         ['Fit', product.fit],
                         ['USP', product.usp],
@@ -435,7 +543,7 @@ export default function ProductDetailView() {
                         <td colSpan={2} className="py-1.5 px-3 font-bold text-neutral-900">Other Information</td>
                       </tr>
                       {[
-                        ['MRP', `Rs. ${Number(product.mrp || product.price).toFixed(2)} inclusive of all taxes`],
+                        ['MRP', `Rs. ${Number(activeMrp || activePrice).toFixed(2)} inclusive of all taxes`],
                         ['Sold By', product.soldBy],
                         ['Net Qty', product.netQty || '1 N'],
                         ['Country Of Origin', product.origin || 'INDIA'],
@@ -454,6 +562,14 @@ export default function ProductDetailView() {
           </div>
         </div>
       </div>
+
+      {/* Ratings & Reviews (Inline Mobile/Desktop + Side Drawer + All Reviews + Photo Grid) */}
+      <ProductReviewsSection
+        product={product}
+        drawerOpen={reviewsDrawerOpen}
+        onCloseDrawer={() => setReviewsDrawerOpen(false)}
+        onStatsChange={setReviewStats}
+      />
 
       {/* Recommended Picks */}
       {recommended.length > 0 && (
@@ -481,7 +597,13 @@ export default function ProductDetailView() {
             <X className="w-5 h-5" />
           </button>
           <div className="max-h-[88vh] max-w-xl w-full overflow-hidden bg-white" onClick={(e) => e.stopPropagation()}>
-            <SafeImage src={activeImg.url} alt={product.name} className="w-full h-auto max-h-[85vh] object-contain" style={activeImg.style} />
+            <SafeImage
+              src={activeImg.url}
+              alt={product.name}
+              width={1600}
+              className="w-full h-auto max-h-[85vh] object-contain"
+              style={activeImg.style}
+            />
           </div>
         </div>
       )}

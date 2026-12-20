@@ -3,6 +3,8 @@ import { Heart, ShoppingCart, Star, Copy, Play } from 'lucide-react';
 import { useStore } from '../context/StoreContext.jsx';
 import SafeImage from './SafeImage.jsx';
 import { resolveMediaUrl } from '../utils/api.js';
+import { getPriceRange } from '../utils/variants.js';
+import { optimizeCloudinaryUrl, optimizeCloudinaryVideoUrl } from '../utils/imageCompression.js';
 
 function detectMediaType(url, explicitType) {
   if (explicitType) return explicitType;
@@ -25,9 +27,17 @@ export default function ProductCard({ product }) {
   const isWishlisted = wishlistIds.includes(product.id);
   const cover = product.images?.[0] || {};
   const outOfStock = Number(product.stockCount) <= 0;
+  const priceRange = getPriceRange(product);
+  const displayPrice = Number(priceRange.minPrice || product.price || 0);
+  const defaultMrp = Number(priceRange.defaultVariant?.mrp ?? product.mrp ?? displayPrice);
+  const colorCount = Array.isArray(product.colors) ? product.colors.length : 0;
 
-  const previewUrl = resolveMediaUrl(product.previewMediaUrl || '');
-  const previewType = detectMediaType(previewUrl, product.previewMediaType);
+  const rawPreviewUrl = resolveMediaUrl(product.previewMediaUrl || '');
+  const previewType = detectMediaType(rawPreviewUrl, product.previewMediaType);
+  const previewUrl =
+    previewType === 'video'
+      ? optimizeCloudinaryVideoUrl(rawPreviewUrl, { width: 640 })
+      : optimizeCloudinaryUrl(rawPreviewUrl, { width: 600 });
   const hasHoverMedia = Boolean(previewUrl);
 
   const handleEnter = () => {
@@ -47,6 +57,7 @@ export default function ProductCard({ product }) {
 
   return (
     <article
+      data-cursor-theme={isWishlisted ? 'liked' : undefined}
       className="group flex flex-col bg-white transition-transform duration-200 hover:-translate-y-0.5"
       onMouseEnter={handleEnter}
       onMouseLeave={handleLeave}
@@ -61,6 +72,9 @@ export default function ProductCard({ product }) {
           <SafeImage
             src={cover.url}
             alt={product.name}
+            width={600}
+            srcSetWidths={[360, 600, 900]}
+            sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 20vw"
             className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-500"
             style={cover.style}
           />
@@ -166,17 +180,23 @@ export default function ProductCard({ product }) {
             ))}
           </div>
           <span className="text-[11px] text-neutral-500 tabular-nums">({product.reviewsCount || 0})</span>
+          {colorCount > 1 && (
+            <span className="text-[11px] text-neutral-400 tabular-nums">· {colorCount} colors</span>
+          )}
         </div>
 
         {/* Price + Quick Add to Cart Button */}
         <div className="mt-1.5 flex items-center justify-between gap-2 pt-0.5">
           <div className="flex items-baseline gap-1.5 min-w-0">
             <span className="text-[14px] font-bold text-orange-600 tabular-nums">
-              ₹{Number(product.price).toLocaleString('en-IN')}
+              {priceRange.hasRange && (
+                <span className="text-[11px] font-normal text-neutral-500 mr-1">from</span>
+              )}
+              ₹{displayPrice.toLocaleString('en-IN')}
             </span>
-            {product.mrp > product.price && (
+            {!priceRange.hasRange && defaultMrp > displayPrice && (
               <span className="text-[11px] text-neutral-400 line-through tabular-nums truncate">
-                ₹{Number(product.mrp).toLocaleString('en-IN')}
+                ₹{defaultMrp.toLocaleString('en-IN')}
               </span>
             )}
           </div>

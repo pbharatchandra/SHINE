@@ -2,6 +2,7 @@ import React, { useState, useRef, useEffect } from 'react';
 import { X, Send, Headphones, ArrowUpRight } from 'lucide-react';
 import { useStore } from '../context/StoreContext.jsx';
 import { api } from '../utils/api.js';
+import { getPriceRange } from '../utils/variants.js';
 import SafeImage from './SafeImage.jsx';
 
 const STARTER_PROMPTS = [
@@ -113,11 +114,18 @@ export default function ChatbotDrawer() {
                       className="w-full flex items-center gap-2.5 p-2 bg-white border border-neutral-200 hover:border-neutral-950 text-left transition-colors"
                     >
                       <div className="w-10 h-12 bg-neutral-100 overflow-hidden shrink-0">
-                        <SafeImage src={p.images?.[0]?.url} alt={p.name} className="w-full h-full object-cover" style={p.images?.[0]?.style} />
+                        <SafeImage src={p.images?.[0]?.url} alt={p.name} width={200} className="w-full h-full object-cover" style={p.images?.[0]?.style} />
                       </div>
                       <div className="flex-1 min-w-0">
                         <p className="text-[11px] font-semibold text-neutral-900 truncate">{p.name}</p>
-                        <p className="text-[11px] font-bold text-orange-600 tabular-nums">₹{p.price}</p>
+                        <p className="text-[11px] font-bold text-orange-600 tabular-nums">
+                          {(() => {
+                            const pr = getPriceRange(p);
+                            return pr.hasRange
+                              ? `from ₹${Number(pr.minPrice).toLocaleString('en-IN')}`
+                              : `₹${Number(pr.minPrice || p.price).toLocaleString('en-IN')}`;
+                          })()}
+                        </p>
                       </div>
                       <ArrowUpRight className="w-3.5 h-3.5 text-neutral-400 shrink-0" />
                     </button>

@@ -1,5 +1,5 @@
 from rest_framework import serializers
-from .models import CustomerProfile, Address, Category, Product, Coupon, Order, OrderItem, InventoryLog
+from .models import CustomerProfile, Address, Category, Brand, Product, Coupon, Order, OrderItem, InventoryLog, CartItem, Review, ReviewVote, SavedCard, WishlistItem
 
 
 class CustomerProfileSerializer(serializers.ModelSerializer):
@@ -17,6 +17,12 @@ class AddressSerializer(serializers.ModelSerializer):
 class CategorySerializer(serializers.ModelSerializer):
     class Meta:
         model = Category
+        fields = "__all__"
+
+
+class BrandSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Brand
         fields = "__all__"
 
 
@@ -54,4 +60,34 @@ class InventoryLogSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = InventoryLog
+        fields = "__all__"
+
+
+class CartItemSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = CartItem
+        fields = "__all__"
+
+
+class ReviewSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Review
+        fields = "__all__"
+
+
+class ReviewVoteSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = ReviewVote
+        fields = "__all__"
+
+
+class SavedCardSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = SavedCard
+        fields = "__all__"
+
+
+class WishlistItemSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = WishlistItem
         fields = "__all__"
