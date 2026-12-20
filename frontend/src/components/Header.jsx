@@ -11,6 +11,7 @@ import {
   ChevronRight,
   X,
   LayoutGrid,
+  Menu,
 } from 'lucide-react';
 import { useStore } from '../context/StoreContext.jsx';
 import { playChime } from '../utils/sound.js';
@@ -129,8 +130,145 @@ export default function Header() {
     return () => clearInterval(id);
   }, []);
 
+  const isMobileAccount = view === 'account';
+  const isMobileCats = view === 'categories';
+
   return (
-    <header className="sticky top-0 z-50 bg-white border-b border-neutral-200/80">
+    <header className="sticky top-0 z-50 bg-white md:border-b md:border-neutral-200/80">
+      {/* Dedicated Mobile Header (< md) */}
+      {!isMobileAccount && (
+        <div
+          className={`md:hidden ${
+            isMobileCats ? 'bg-white text-neutral-950 border-b border-neutral-100' : 'bg-neutral-950 text-white'
+          }`}
+        >
+          <div className="px-3 h-14 flex items-center gap-2.5">
+            <form
+              onSubmit={handleSearchSubmit}
+              data-tour="search-voice"
+              className={`flex-1 flex items-center h-9 rounded-full overflow-hidden pl-3.5 pr-0.5 ${
+                isMobileCats
+                  ? 'bg-neutral-100 border border-neutral-200'
+                  : 'bg-white border border-white'
+              }`}
+            >
+              <input
+                type="text"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder={placeholders[phIndex]}
+                aria-label="Search SHINE products"
+                className="flex-1 min-w-0 h-full bg-transparent text-[13px] text-neutral-950 placeholder:text-neutral-500 focus:outline-none"
+              />
+              {query && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setQuery('');
+                    if (view === 'catalog') openSearch('');
+                  }}
+                  aria-label="Clear search"
+                  className="px-1.5 text-neutral-400 hover:text-neutral-900"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={toggleVoiceSearch}
+                aria-label="Search by voice"
+                className={`px-1.5 h-full flex items-center justify-center ${
+                  listening ? 'text-orange-600' : 'text-neutral-500'
+                }`}
+              >
+                {listening ? <MicOff className="w-4 h-4 animate-pulse" /> : <Mic className="w-4 h-4" />}
+              </button>
+              <button
+                type="submit"
+                aria-label="Search"
+                className="w-10 h-8 rounded-full bg-neutral-950 text-white flex items-center justify-center shrink-0"
+              >
+                <Search className="w-4 h-4" />
+              </button>
+            </form>
+
+            <button
+              type="button"
+              onClick={() =>
+                navigateTo(customer ? 'account' : 'customer-login', { accountTab: 'wishlist' })
+              }
+              aria-label="Wishlist"
+              className="relative p-1.5 shrink-0"
+            >
+              <Heart className="w-[22px] h-[22px] stroke-[1.7]" />
+              {wishlistIds.length > 0 && (
+                <span
+                  className={`absolute top-0.5 right-0 min-w-[14px] h-[14px] px-0.5 rounded-full text-[9px] font-bold flex items-center justify-center tabular-nums leading-none ${
+                    isMobileCats ? 'bg-neutral-950 text-white' : 'bg-white text-neutral-950'
+                  }`}
+                >
+                  {wishlistIds.length > 5 ? '5+' : wishlistIds.length}
+                </span>
+              )}
+            </button>
+          </div>
+
+          {/* Mobile Scrollable Category Tabs (shown outside Category 2-pane view) */}
+          {!isMobileCats && (
+            <div className="px-3 h-9 flex items-center justify-between gap-2">
+              <div className="flex items-center gap-5 overflow-x-auto no-scrollbar text-[13px] min-w-0 flex-1">
+                <button
+                  type="button"
+                  onClick={() => navigateTo('home')}
+                  className={`whitespace-nowrap shrink-0 h-9 border-b-2 transition-colors ${
+                    view === 'home'
+                      ? 'border-white text-white font-bold'
+                      : 'border-transparent text-neutral-300 font-medium'
+                  }`}
+                >
+                  All
+                </button>
+                {categories.map((cat) => (
+                  <button
+                    key={cat.id}
+                    type="button"
+                    onClick={() => openCategory(cat.slug)}
+                    className={`whitespace-nowrap shrink-0 h-9 border-b-2 transition-colors ${
+                      view === 'catalog' && catalogParams.category === cat.slug
+                        ? 'border-white text-white font-bold'
+                        : 'border-transparent text-neutral-300 font-medium'
+                    }`}
+                  >
+                    {cat.name}
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  onClick={() => openSearch('TRENDING')}
+                  className={`whitespace-nowrap shrink-0 h-9 border-b-2 transition-colors ${
+                    view === 'catalog' && String(catalogParams.q || '').toUpperCase() === 'TRENDING'
+                      ? 'border-white text-white font-bold'
+                      : 'border-transparent text-neutral-300 font-medium'
+                  }`}
+                >
+                  Trending
+                </button>
+              </div>
+              <button
+                type="button"
+                onClick={() => navigateTo('categories')}
+                aria-label="Open categories"
+                className="p-1 text-white shrink-0"
+              >
+                <Menu className="w-5 h-5" />
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Desktop Header (md+) — unchanged */}
+      <div className="hidden md:block">
       {/* Row 1: Primary Bar */}
       <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 h-16 flex items-center justify-between gap-4 sm:gap-8">
         {/* Brand Logo */}
@@ -247,29 +385,7 @@ export default function Header() {
         </div>
       </div>
 
-      {/* Mobile Search Bar */}
-      <div className="sm:hidden px-4 pb-2.5">
-        <form onSubmit={handleSearchSubmit} data-tour="search-voice" className="flex items-center h-9 border border-neutral-900 bg-white overflow-hidden">
-          <input
-            type="text"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search fashion, jeans, rings..."
-            className="flex-1 h-full px-3 text-xs focus:outline-none"
-          />
-          <button
-            type="button"
-            onClick={toggleVoiceSearch}
-            aria-label="Search by voice"
-            className={`px-2 h-full ${listening ? 'text-orange-600' : 'text-neutral-500'}`}
-          >
-            <Mic className="w-4 h-4" />
-          </button>
-          <button type="submit" className="w-9 h-full bg-neutral-950 text-white flex items-center justify-center">
-            <Search className="w-3.5 h-3.5" />
-          </button>
-        </form>
-      </div>
+      {/* Legacy Mobile Search removed — replaced by dedicated mobile header above */}
 
       {/* Row 2: Category Nav Strip */}
       <div
@@ -407,6 +523,7 @@ export default function Header() {
             </div>
           </div>
         )}
+      </div>
       </div>
     </header>
   );

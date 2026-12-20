@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { X, Minus, Plus, Trash2, ShoppingBag, Tag, AlertCircle } from 'lucide-react';
+import { X, Minus, Plus, Trash2, ShoppingBag, Tag, AlertCircle, ChevronRight } from 'lucide-react';
 import { useStore } from '../context/StoreContext.jsx';
 import { api } from '../utils/api.js';
 import { getColorVariant } from '../utils/variants.js';
@@ -32,6 +32,21 @@ export default function CartDrawer() {
 
   const [couponInput, setCouponInput] = useState('');
   const [validating, setValidating] = useState(false);
+  const [defaultAddress, setDefaultAddress] = useState(null);
+
+  useEffect(() => {
+    if (!cartOpen || !customer?.id) {
+      setDefaultAddress(null);
+      return;
+    }
+    api
+      .getAddresses(customer.id)
+      .then((res) => {
+        const list = res.addresses || [];
+        setDefaultAddress(list.find((a) => a.isDefault) || list[0] || null);
+      })
+      .catch(() => setDefaultAddress(null));
+  }, [cartOpen, customer?.id]);
 
   // Check live stock every time the bag opens (once DB cart hydration finishes)
   useEffect(() => {
@@ -79,26 +94,46 @@ export default function CartDrawer() {
   };
 
   return (
-    <div className="fixed inset-0 z-[90]">
+    <div className="fixed inset-0 bottom-[58px] md:bottom-0 z-[65] md:z-[90]">
       <div
         className="absolute inset-0 bg-black/45 backdrop-blur-[2px] transition-opacity"
         onClick={() => setCartOpen(false)}
       />
-      <aside className="absolute right-0 top-0 bottom-0 w-full max-w-md bg-white shadow-2xl flex flex-col animate-shine-drawer">
+      <aside className="absolute right-0 top-0 bottom-0 w-full md:max-w-md bg-white shadow-2xl flex flex-col animate-shine-drawer">
         {/* Header */}
-        <div className="px-5 py-4 border-b border-neutral-200 flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <ShoppingBag className="w-4 h-4" />
-            <h2 className="font-display text-sm font-bold">Shopping Bag</h2>
-            <span className="text-xs text-neutral-500 tabular-nums">({cart.reduce((a, b) => a + b.qty, 0)})</span>
+        <div className="px-4 md:px-5 pt-3.5 pb-3 border-b border-neutral-200 relative">
+          <div className="flex items-center justify-center md:justify-between">
+            <div className="flex items-center gap-2">
+              <ShoppingBag className="w-4 h-4 hidden md:block" />
+              <h2 className="font-display text-[15px] md:text-sm font-bold text-neutral-950">
+                <span className="md:hidden">Cart</span>
+                <span className="hidden md:inline">Shopping Bag</span>
+              </h2>
+              <span className="text-xs text-neutral-500 tabular-nums">({cart.reduce((a, b) => a + b.qty, 0)})</span>
+            </div>
+            <button
+              onClick={() => setCartOpen(false)}
+              aria-label="Close bag"
+              className="absolute right-3 md:static p-1.5 text-neutral-700 hover:text-neutral-950"
+            >
+              <X className="w-5 h-5" />
+            </button>
           </div>
-          <button
-            onClick={() => setCartOpen(false)}
-            aria-label="Close bag"
-            className="p-1 text-neutral-500 hover:text-neutral-950"
-          >
-            <X className="w-5 h-5" />
-          </button>
+          {customer && defaultAddress && (
+            <button
+              type="button"
+              onClick={() => {
+                setCartOpen(false);
+                navigateTo('account', { accountTab: 'addresses' });
+              }}
+              className="md:hidden mt-1 w-full flex items-center justify-center gap-0.5 text-[11px] text-neutral-600 hover:text-neutral-950 truncate"
+            >
+              <span className="truncate">
+                {defaultAddress.name} | {defaultAddress.pincode}, {defaultAddress.city}
+              </span>
+              <ChevronRight className="w-3.5 h-3.5 shrink-0" />
+            </button>
+          )}
         </div>
 
         {/* Free shipping indicator */}
@@ -132,16 +167,42 @@ export default function CartDrawer() {
               </button>
             </div>
           ) : cart.length === 0 ? (
-            <div className="h-full flex flex-col items-center justify-center text-center py-16">
-              <ShoppingBag className="w-10 h-10 text-neutral-300 stroke-[1.4] mb-3" />
-              <p className="font-display text-sm font-bold text-neutral-900">Your bag is empty</p>
-              <p className="text-xs text-neutral-500 mt-1 mb-5">Browse trending drops and add items you love.</p>
+            <div className="flex flex-col items-center justify-center text-center py-14">
+              <div className="flex items-center gap-4">
+                <ShoppingBag className="w-11 h-11 text-neutral-300 stroke-[1.3]" />
+                <div className="text-left">
+                  <p className="font-display text-[15px] font-bold text-neutral-950">Your cart is empty</p>
+                  <p className="text-xs text-neutral-500 mt-0.5">
+                    You can{' '}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setCartOpen(false);
+                        navigateTo('categories');
+                      }}
+                      className="text-blue-600 font-semibold hover:underline md:hidden"
+                    >
+                      Shop by Category
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setCartOpen(false);
+                        openCategory('All');
+                      }}
+                      className="text-blue-600 font-semibold hover:underline hidden md:inline"
+                    >
+                      Shop by Category
+                    </button>
+                  </p>
+                </div>
+              </div>
               <button
                 onClick={() => {
                   setCartOpen(false);
                   openCategory('All');
                 }}
-                className="px-6 py-2.5 bg-neutral-950 text-white text-xs font-semibold hover:bg-neutral-800"
+                className="hidden md:inline-flex mt-6 px-6 py-2.5 bg-neutral-950 text-white text-xs font-semibold hover:bg-neutral-800"
               >
                 Start Shopping
               </button>

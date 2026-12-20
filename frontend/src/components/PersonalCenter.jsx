@@ -17,6 +17,10 @@ import {
   Settings,
   Volume2,
   VolumeX,
+  ChevronLeft,
+  ChevronRight,
+  ShieldCheck,
+  ArrowUpDown,
 } from 'lucide-react';
 import { useStore } from '../context/StoreContext.jsx';
 import { api } from '../utils/api.js';
@@ -67,6 +71,57 @@ const SIDEBAR_GROUPS = [
   },
 ];
 
+const POLICY_CONTENT = {
+  terms: {
+    title: 'Terms and Conditions',
+    paragraphs: [
+      'By shopping on SHINE, you agree to provide accurate delivery and contact information and to use promotional codes and wallet credits in accordance with offer terms.',
+      'Prices, stock availability, and color variants are updated live from our catalog. Orders are confirmed only after successful payment verification or Cash on Delivery confirmation.',
+    ],
+  },
+  promo: {
+    title: 'Promotion T&C',
+    paragraphs: [
+      'Each promotional coupon code on SHINE can be redeemed once per customer account unless explicitly noted otherwise.',
+      'Minimum cart values and maximum discount caps apply before shipping fees. If an order using a coupon is cancelled prior to delivery, the coupon eligibility is restored to your account.',
+    ],
+  },
+  returns: {
+    title: 'Return & Refunds',
+    paragraphs: [
+      'Orders placed via Razorpay Test Mode or Cash on Delivery can be cancelled prior to delivery directly from All Orders.',
+      'When a prepaid order is cancelled, the payment automatically transitions to Refunded with a generated refund reference ID, and the amount is credited to your SHINE Wallet.',
+    ],
+  },
+  privacy: {
+    title: 'We Respect Your Privacy',
+    paragraphs: [
+      'Phone sign-in and verification are powered by Firebase Authentication. SHINE stores only your order history, saved addresses, wishlist, and account preferences needed to fulfill your orders.',
+      'Session cookies are protected with HttpOnly signing, and your saved card entries are masked references only.',
+    ],
+  },
+  fees: {
+    title: 'Fees and Payments',
+    paragraphs: [
+      'Standard shipping is free on orders of ₹799 or more (after coupon discounts). Orders below ₹799 include a flat ₹49 shipping fee.',
+      'Supported payment methods include Razorpay Test Checkout (UPI, Cards, Netbanking, Wallets) and Cash on Delivery with zero hidden convenience fees.',
+    ],
+  },
+};
+
+const MOBILE_PAGE_TITLES = {
+  profile: 'My Profile',
+  addresses: 'Address Book',
+  payments: 'My Payment Options',
+  coupons: 'My Coupons',
+  wallet: 'My Wallet',
+  orders: 'All Orders',
+  wishlist: 'Wishlist',
+  recent: 'Recently Viewed',
+  care: 'Customer Care',
+  settings: 'Settings',
+};
+
 export default function PersonalCenter() {
   const {
     customer,
@@ -100,6 +155,9 @@ export default function PersonalCenter() {
   const [orders, setOrders] = useState([]);
   const [cancellingId, setCancellingId] = useState(null);
   const [reviewTarget, setReviewTarget] = useState(null); // { product, eligibility, cloudinaryConfigured }
+  const [policySection, setPolicySection] = useState('returns');
+  const [mobileReturnTab, setMobileReturnTab] = useState('hub');
+  const [mobileSortMode, setMobileSortMode] = useState('recommended');
 
   useEffect(() => {
     if (!customer) {
@@ -218,19 +276,351 @@ export default function PersonalCenter() {
   const wishlistProducts = products.filter((p) => wishlistIds.includes(p.id));
   const recentProducts = recentlyViewedIds.map((id) => products.find((p) => p.id === id)).filter(Boolean);
   const suggestedProducts = products.slice(0, 4);
+  const displayName = customer.screenName || customer.firstName || 'Customer';
+  const avatarInitial = String(displayName).trim().charAt(0).toUpperCase() || 'S';
+
+  const openMobileSubpage = (tab, { returnTo = 'hub', policy = null } = {}) => {
+    setMobileReturnTab(returnTo);
+    if (policy) setPolicySection(policy);
+    setAccountTab(tab);
+    if (typeof window !== 'undefined') window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const activeDesktopTab = accountTab === 'hub' ? 'profile' : accountTab;
+  const activePolicy = POLICY_CONTENT[policySection] || POLICY_CONTENT.returns;
+
+  const mobileTrendingProducts = (() => {
+    const base = [...products.filter((p) => p.trending)];
+    const list = base.length ? base : [...products];
+    if (mobileSortMode === 'new') {
+      list.sort((a, b) => (b.isNew ? 1 : 0) - (a.isNew ? 1 : 0));
+    } else if (mobileSortMode === 'price_asc') {
+      list.sort((a, b) => Number(a.price || 0) - Number(b.price || 0));
+    } else if (mobileSortMode === 'price_desc') {
+      list.sort((a, b) => Number(b.price || 0) - Number(a.price || 0));
+    }
+    return list.slice(0, 8);
+  })();
+
+  const isMobileHub = accountTab === 'hub';
+  const isMobileSettings = accountTab === 'settings';
+
+  const settingsRows = [
+    { label: 'Address Book', onClick: () => openMobileSubpage('addresses', { returnTo: 'settings' }) },
+    { label: 'My Payment Options', onClick: () => openMobileSubpage('payments', { returnTo: 'settings' }) },
+    { label: 'Terms and Conditions', onClick: () => openMobileSubpage('policy', { returnTo: 'settings', policy: 'terms' }) },
+    { label: 'Promotion T&C', onClick: () => openMobileSubpage('policy', { returnTo: 'settings', policy: 'promo' }) },
+    { label: 'Return & Refunds', onClick: () => openMobileSubpage('policy', { returnTo: 'settings', policy: 'returns' }) },
+    { label: 'We Respect Your Privacy', onClick: () => openMobileSubpage('policy', { returnTo: 'settings', policy: 'privacy' }) },
+    { label: 'Fees and Payments', onClick: () => openMobileSubpage('policy', { returnTo: 'settings', policy: 'fees' }) },
+  ];
+
+  const mobileHubShortcuts = [
+    { id: 'orders', label: 'Orders', icon: Package, onClick: () => openMobileSubpage('orders') },
+    { id: 'coupons', label: 'Coupons', icon: Ticket, onClick: () => openMobileSubpage('coupons') },
+    { id: 'wallet', label: 'Wallet', icon: Wallet, onClick: () => openMobileSubpage('wallet') },
+    { id: 'addresses', label: 'Address Book', icon: MapPin, onClick: () => openMobileSubpage('addresses') },
+    { id: 'policy', label: 'Policy', icon: ShieldCheck, onClick: () => openMobileSubpage('policy', { policy: 'returns' }) },
+    { id: 'care', label: 'Customer Care', icon: Headphones, onClick: () => openMobileSubpage('care') },
+  ];
 
   return (
-    <div className="bg-neutral-50/60 min-h-[75vh] py-6">
-      <div className="max-w-[1320px] mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="text-xs text-neutral-500 mb-5 flex items-center gap-1.5">
+    <div className="bg-neutral-50/70 min-h-[75vh] md:py-6">
+      {/* ── MOBILE ME HUB (Reference Image 4) ── */}
+      {isMobileHub && (
+        <div className="md:hidden pb-6 space-y-3">
+          {/* Top Profile Header */}
+          <div className="bg-white px-4 pt-5 pb-4 flex items-center justify-between gap-3">
+            <button
+              type="button"
+              onClick={() => openMobileSubpage('profile')}
+              className="flex items-center gap-3.5 min-w-0 text-left"
+            >
+              <div className="w-12 h-12 rounded-full border border-neutral-200 bg-neutral-50 flex items-center justify-center font-display text-xl font-extrabold text-neutral-950 shrink-0">
+                {avatarInitial}
+              </div>
+              <div className="min-w-0">
+                <p className="font-display text-base font-bold text-neutral-950 truncate">
+                  {displayName}
+                </p>
+                <p className="text-xs text-neutral-600 inline-flex items-center gap-0.5 mt-0.5">
+                  My Profile
+                  <ChevronRight className="w-3.5 h-3.5" />
+                </p>
+              </div>
+            </button>
+            <button
+              type="button"
+              onClick={() => openMobileSubpage('settings', { returnTo: 'hub' })}
+              aria-label="Open Settings"
+              className="p-2 text-neutral-900 hover:bg-neutral-100 rounded-full shrink-0"
+            >
+              <Settings className="w-6 h-6 stroke-[1.6]" />
+            </button>
+          </div>
+
+          {/* 3x2 Shortcut Grid Card */}
+          <div className="mx-3 bg-white rounded-xl py-5 px-2 grid grid-cols-3 gap-y-5 shadow-[0_1px_2px_rgba(0,0,0,0.03)]">
+            {mobileHubShortcuts.map((s) => {
+              const Icon = s.icon;
+              return (
+                <button
+                  key={s.id}
+                  type="button"
+                  onClick={s.onClick}
+                  className="flex flex-col items-center justify-center gap-1.5 text-neutral-900 active:scale-95 transition-transform"
+                >
+                  <Icon className="w-6 h-6 stroke-[1.6]" />
+                  <span className="text-[12px] font-medium text-neutral-800">{s.label}</span>
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Wishlist & History Side-by-Side Preview Cards */}
+          <div className="mx-3 grid grid-cols-2 gap-2.5">
+            <button
+              type="button"
+              onClick={() => openMobileSubpage('wishlist')}
+              className="bg-white rounded-xl p-3 text-left shadow-[0_1px_2px_rgba(0,0,0,0.03)]"
+            >
+              <div className="flex items-center justify-between mb-2">
+                <span className="inline-flex items-center gap-1.5 text-[13px] font-bold text-neutral-950">
+                  <Heart className="w-4 h-4 stroke-[1.8]" />
+                  Wishlist
+                </span>
+                <ChevronRight className="w-4 h-4 text-neutral-500" />
+              </div>
+              {wishlistProducts.length === 0 ? (
+                <div className="h-[100px] flex items-center justify-center text-[11px] text-neutral-400 bg-neutral-50 rounded-lg">
+                  No saved items
+                </div>
+              ) : (
+                <div className="grid grid-cols-2 gap-1.5">
+                  {wishlistProducts.slice(0, 2).map((p) => {
+                    const pr = getPriceRange(p);
+                    return (
+                      <div key={p.id} className="min-w-0">
+                        <div className="aspect-square rounded overflow-hidden bg-neutral-100">
+                          <SafeImage src={p.images?.[0]?.url} alt={p.name} width={220} className="w-full h-full object-cover" style={p.images?.[0]?.style} />
+                        </div>
+                        <p className="text-[11px] font-bold text-orange-600 mt-1 tabular-nums truncate">
+                          ₹{Number(pr.minPrice || p.price).toLocaleString('en-IN')}
+                        </p>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => openMobileSubpage('recent')}
+              className="bg-white rounded-xl p-3 text-left shadow-[0_1px_2px_rgba(0,0,0,0.03)]"
+            >
+              <div className="flex items-center justify-between mb-2">
+                <span className="inline-flex items-center gap-1.5 text-[13px] font-bold text-neutral-950">
+                  <Clock className="w-4 h-4 stroke-[1.8]" />
+                  History
+                </span>
+                <ChevronRight className="w-4 h-4 text-neutral-500" />
+              </div>
+              {recentProducts.length === 0 ? (
+                <div className="h-[100px] flex items-center justify-center text-[11px] text-neutral-400 bg-neutral-50 rounded-lg">
+                  No recent items
+                </div>
+              ) : (
+                <div className="grid grid-cols-2 gap-1.5">
+                  {recentProducts.slice(0, 2).map((p) => {
+                    const pr = getPriceRange(p);
+                    return (
+                      <div key={p.id} className="min-w-0">
+                        <div className="aspect-square rounded overflow-hidden bg-neutral-100">
+                          <SafeImage src={p.images?.[0]?.url} alt={p.name} width={220} className="w-full h-full object-cover" style={p.images?.[0]?.style} />
+                        </div>
+                        <p className="text-[11px] font-bold text-orange-600 mt-1 tabular-nums truncate">
+                          ₹{Number(pr.minPrice || p.price).toLocaleString('en-IN')}
+                        </p>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </button>
+          </div>
+
+          {/* Trending Now Below Hub */}
+          <div className="pt-2 px-3">
+            <h2 className="font-display text-base font-bold text-neutral-950 text-center mb-3">
+              Trending Now
+            </h2>
+            <div className="flex items-center justify-between gap-2 pb-2.5 mb-3 border-b border-neutral-200/70 text-[12px]">
+              <button
+                type="button"
+                onClick={() => setMobileSortMode('recommended')}
+                className={mobileSortMode === 'recommended' ? 'font-bold text-neutral-950' : 'text-neutral-600'}
+              >
+                Recommended
+              </button>
+              <button
+                type="button"
+                onClick={() => setMobileSortMode('new')}
+                className={mobileSortMode === 'new' ? 'font-bold text-neutral-950' : 'text-neutral-600'}
+              >
+                New Arrivals
+              </button>
+              <button
+                type="button"
+                onClick={() => setMobileSortMode((m) => (m === 'price_asc' ? 'price_desc' : 'price_asc'))}
+                className={`inline-flex items-center gap-0.5 ${mobileSortMode.startsWith('price') ? 'font-bold text-neutral-950' : 'text-neutral-600'}`}
+              >
+                Price <ArrowUpDown className="w-3 h-3" />
+              </button>
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              {mobileTrendingProducts.map((p) => (
+                <ProductCard key={p.id} product={p} />
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ── MOBILE SETTINGS SCREEN (Reference Image 5) ── */}
+      {isMobileSettings && (
+        <div className="md:hidden bg-neutral-100/70 min-h-[calc(100vh-58px)] flex flex-col">
+          <div className="sticky top-0 z-30 bg-white h-12 px-2 flex items-center justify-center border-b border-neutral-200/80 relative">
+            <button
+              type="button"
+              onClick={() => setAccountTab('hub')}
+              aria-label="Back to account"
+              className="absolute left-2 p-2 text-neutral-900 hover:bg-neutral-100 rounded-full"
+            >
+              <ChevronLeft className="w-5 h-5" />
+            </button>
+            <h1 className="font-display text-[15px] font-bold text-neutral-950">Settings</h1>
+          </div>
+
+          <div className="flex-1 divide-y divide-neutral-100 bg-white mt-0">
+            {/* User Name Row */}
+            <button
+              type="button"
+              onClick={() => openMobileSubpage('profile', { returnTo: 'settings' })}
+              className="w-full px-4 h-13 flex items-center justify-between text-left active:bg-neutral-50"
+            >
+              <span className="text-[14px] font-bold text-neutral-950 truncate">{displayName}</span>
+              <ChevronRight className="w-4 h-4 text-neutral-400 shrink-0" />
+            </button>
+
+            <div className="h-2.5 bg-neutral-100/80 border-y border-neutral-200/50" />
+
+            {settingsRows.map((row) => (
+              <button
+                key={row.label}
+                type="button"
+                onClick={row.onClick}
+                className="w-full px-4 h-13 flex items-center justify-between text-left active:bg-neutral-50"
+              >
+                <span className="text-[14px] text-neutral-900">{row.label}</span>
+                <ChevronRight className="w-4 h-4 text-neutral-400 shrink-0" />
+              </button>
+            ))}
+
+            {/* Notification Sounds Toggle Row */}
+            <div className="w-full px-4 h-13 flex items-center justify-between bg-white">
+              <div className="flex items-center gap-2.5">
+                {soundMuted ? (
+                  <VolumeX className="w-4 h-4 text-neutral-500" />
+                ) : (
+                  <Volume2 className="w-4 h-4 text-neutral-900" />
+                )}
+                <span className="text-[14px] text-neutral-900">Notification Sounds</span>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={!soundMuted}
+                aria-label="Toggle notification sounds"
+                onClick={() => {
+                  const nextMuted = !soundMuted;
+                  setSoundMuted(nextMuted);
+                  if (!nextMuted) playChime('cart', false);
+                }}
+                className={`relative w-11 h-6 rounded-full transition-colors ${
+                  !soundMuted ? 'bg-neutral-950' : 'bg-neutral-300'
+                }`}
+              >
+                <span
+                  className={`block w-4 h-4 rounded-full bg-white shadow transition-transform ${
+                    !soundMuted ? 'translate-x-6' : 'translate-x-1'
+                  }`}
+                />
+              </button>
+            </div>
+
+            {/* Take Store Tour */}
+            <button
+              type="button"
+              onClick={() => {
+                navigateTo('home');
+                setTimeout(() => startTour('customer', customer?.id), 350);
+              }}
+              className="w-full px-4 h-13 flex items-center justify-between text-left active:bg-neutral-50"
+            >
+              <span className="text-[14px] text-neutral-900 inline-flex items-center gap-2.5">
+                <Compass className="w-4 h-4 text-neutral-600" />
+                Take Store Tour
+              </span>
+              <ChevronRight className="w-4 h-4 text-neutral-400 shrink-0" />
+            </button>
+          </div>
+
+          <div className="mt-3 bg-white border-y border-neutral-200/60">
+            <button
+              type="button"
+              onClick={signOutCustomer}
+              className="w-full h-13 text-[14px] font-bold text-[#a3330d] active:bg-neutral-50"
+            >
+              Sign Out
+            </button>
+          </div>
+
+          <p className="text-center text-[11px] text-neutral-500 py-6">
+            SHINE v1.0
+          </p>
+        </div>
+      )}
+
+      {/* ── MOBILE STICKY BACK HEADER FOR SUB-PAGES ── */}
+      {!isMobileHub && !isMobileSettings && (
+        <div className="md:hidden sticky top-0 z-30 bg-white h-12 px-2 flex items-center justify-center border-b border-neutral-200/80 relative">
+          <button
+            type="button"
+            onClick={() => setAccountTab(mobileReturnTab || 'hub')}
+            aria-label="Go back"
+            className="absolute left-2 p-2 text-neutral-900 hover:bg-neutral-100 rounded-full"
+          >
+            <ChevronLeft className="w-5 h-5" />
+          </button>
+          <h1 className="font-display text-[15px] font-bold text-neutral-950 truncate px-10">
+            {accountTab === 'policy'
+              ? activePolicy.title
+              : MOBILE_PAGE_TITLES[accountTab] || 'Account'}
+          </h1>
+        </div>
+      )}
+
+      <div className={`max-w-[1320px] mx-auto px-3 sm:px-6 lg:px-8 ${(isMobileHub || isMobileSettings) ? 'hidden md:block' : 'py-4 md:py-0'}`}>
+        <div className="hidden md:flex text-xs text-neutral-500 mb-5 items-center gap-1.5">
           <button onClick={() => navigateTo('home')} className="hover:text-neutral-950">Home</button>
           <span>/</span>
           <span className="font-semibold text-neutral-950">Personal Center</span>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-[240px_1fr] gap-6 items-start">
-          {/* Left Navigation Sidebar (exact match to screenshot) */}
-          <aside className="bg-white border border-neutral-200/80 p-5 space-y-5">
+          {/* Left Navigation Sidebar (desktop only; mobile uses Hub + Settings screens) */}
+          <aside className="hidden md:block bg-white border border-neutral-200/80 p-5 space-y-5">
             <h2 className="font-display text-sm font-bold text-neutral-950">Personal Center</h2>
             {SIDEBAR_GROUPS.map((grp) => (
               <div key={grp.title}>
@@ -238,7 +628,7 @@ export default function PersonalCenter() {
                 <ul className="space-y-1">
                   {grp.items.map((item) => {
                     const Icon = item.icon;
-                    const active = accountTab === item.id;
+                    const active = activeDesktopTab === item.id;
                     return (
                       <li key={item.id}>
                         <button
@@ -284,9 +674,9 @@ export default function PersonalCenter() {
           {/* Right Panel Content */}
           <section className="space-y-6">
             {/* PROFILE */}
-            {accountTab === 'profile' && (
-              <div className="bg-white border border-neutral-200/80 p-6 sm:p-7">
-                <h1 className="font-display text-lg font-bold text-neutral-950 mb-5">Profile</h1>
+            {activeDesktopTab === 'profile' && (
+              <div className="bg-white border border-neutral-200/80 p-5 sm:p-7">
+                <h1 className="hidden md:block font-display text-lg font-bold text-neutral-950 mb-5">Profile</h1>
                 <form onSubmit={handleSaveProfile} className="space-y-4 text-xs">
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div>
@@ -818,22 +1208,50 @@ export default function PersonalCenter() {
 
             {/* CARE & POLICY */}
             {(accountTab === 'care' || accountTab === 'policy') && (
-              <div className="bg-white border border-neutral-200/80 p-6 sm:p-7 text-xs text-neutral-600 space-y-4 leading-relaxed">
-                <h1 className="font-display text-lg font-bold text-neutral-950">
-                  {accountTab === 'care' ? 'Customer Care' : 'Terms & Return / Refund Policy'}
+              <div className="bg-white border border-neutral-200/80 p-5 sm:p-7 text-xs text-neutral-600 space-y-4 leading-relaxed">
+                <h1 className="hidden md:block font-display text-lg font-bold text-neutral-950">
+                  {accountTab === 'care' ? 'Customer Care' : activePolicy.title}
                 </h1>
-                <p>
-                  Orders confirmed through Razorpay Test Mode or Cash on Delivery can be cancelled prior to delivery from
-                  <strong> All Orders</strong>. On cancellation, online payments automatically transition to{' '}
-                  <strong>Refunded</strong> with a generated refund reference ID and the amount credits to your SHINE Wallet.
-                </p>
-                <p>Need help choosing a size or tracking an order?</p>
-                <button
-                  onClick={() => setChatOpen(true)}
-                  className="px-5 py-2.5 bg-neutral-950 text-white font-semibold hover:bg-neutral-800"
-                >
-                  Open Style Assistant Chat
-                </button>
+                {accountTab === 'policy' && (
+                  <div className="flex flex-wrap gap-2 pb-2 border-b border-neutral-100">
+                    {Object.entries(POLICY_CONTENT).map(([key, item]) => (
+                      <button
+                        key={key}
+                        type="button"
+                        onClick={() => setPolicySection(key)}
+                        className={`px-3 py-1.5 text-[11px] font-semibold border transition-colors ${
+                          policySection === key
+                            ? 'bg-neutral-950 text-white border-neutral-950'
+                            : 'bg-white text-neutral-700 border-neutral-200 hover:border-neutral-950'
+                        }`}
+                      >
+                        {item.title}
+                      </button>
+                    ))}
+                  </div>
+                )}
+                {accountTab === 'care' ? (
+                  <>
+                    <p>
+                      Orders confirmed through Razorpay Test Mode or Cash on Delivery can be cancelled prior to delivery from{' '}
+                      <strong>All Orders</strong>. On cancellation, online payments automatically transition to{' '}
+                      <strong>Refunded</strong> with a generated refund reference ID and the amount credits to your SHINE Wallet.
+                    </p>
+                    <p>Need help choosing a size or tracking an order?</p>
+                    <button
+                      onClick={() => setChatOpen(true)}
+                      className="px-5 py-2.5 bg-neutral-950 text-white font-semibold hover:bg-neutral-800"
+                    >
+                      Open Style Assistant Chat
+                    </button>
+                  </>
+                ) : (
+                  <div className="space-y-3">
+                    {activePolicy.paragraphs.map((para, idx) => (
+                      <p key={idx}>{para}</p>
+                    ))}
+                  </div>
+                )}
               </div>
             )}
           </section>

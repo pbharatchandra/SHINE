@@ -17,12 +17,16 @@ import Footer from './components/Footer.jsx';
 import ToastContainer from './components/ToastContainer.jsx';
 import GlitterCursorOverlay from './components/GlitterCursorOverlay.jsx';
 import GuidedTour from './components/GuidedTour.jsx';
+import MobileBottomNav from './components/MobileBottomNav.jsx';
+import MobileCategoriesView from './components/MobileCategoriesView.jsx';
 
 function ShineShell() {
   const { view, seller } = useStore();
 
   const renderMain = () => {
     switch (view) {
+      case 'categories':
+        return <MobileCategoriesView />;
       case 'catalog':
         return <CatalogView />;
       case 'product':
@@ -50,17 +54,20 @@ function ShineShell() {
     }
   };
 
+  const hasBottomNav = view !== 'seller' && view !== 'seller-login';
+
   return (
-    <div id="top" className="min-h-screen flex flex-col bg-white text-neutral-950">
+    <div id="top" className={`min-h-screen flex flex-col bg-white text-neutral-950 ${hasBottomNav ? 'pb-[58px] md:pb-0' : ''}`}>
       <LoadingOverlay />
       <Header />
       <main className="flex-1">{renderMain()}</main>
-      {view !== 'seller' && <Footer />}
+      {view !== 'seller' && view !== 'categories' && <Footer />}
       <CartDrawer />
       <ChatbotDrawer />
       <ToastContainer />
       <GlitterCursorOverlay />
       <GuidedTour />
+      <MobileBottomNav />
     </div>
   );
 }

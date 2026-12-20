@@ -44,7 +44,8 @@ const CATEGORY_TILES = [
 ];
 
 export default function HeroSection() {
-  const { meta, openCategory, openSearch, notify } = useStore();
+  const { meta, coupons, openCategory, openSearch, notify } = useStore();
+  const topCoupon = coupons?.find((c) => !c.usedByUser) || coupons?.[0] || null;
   const slides = meta.heroSlides?.length
     ? meta.heroSlides
     : [
@@ -91,9 +92,9 @@ export default function HeroSection() {
   };
 
   return (
-    <section className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 pt-5 pb-8">
-      {/* 3-Column Asymmetric Hero Grid */}
-      <div className="grid grid-cols-1 lg:grid-cols-[220px_1fr_220px] xl:grid-cols-[248px_1fr_248px] gap-3.5 items-stretch">
+    <section className="max-w-[1440px] mx-auto px-3 sm:px-6 lg:px-10 pt-3 md:pt-5 pb-4 md:pb-8">
+      {/* 3-Column Asymmetric Hero Grid (desktop/tablet hero; compact on mobile) */}
+      <div className="hidden md:grid grid-cols-1 lg:grid-cols-[220px_1fr_220px] xl:grid-cols-[248px_1fr_248px] gap-3.5 items-stretch">
         {/* Left Side Banners */}
         <div className="hidden lg:flex flex-col gap-3.5">
           {LEFT_BANNERS.map((b) => (
@@ -217,8 +218,8 @@ export default function HeroSection() {
         </div>
       </div>
 
-      {/* Category Thumbnail Grid Carousel (2 rows like screenshot) */}
-      <div className="relative mt-8 px-1 sm:px-6">
+      {/* Category Thumbnail Grid Carousel (2 rows) */}
+      <div className="relative mt-2 md:mt-8 px-0 sm:px-6">
         <button
           onClick={() => scrollCats(-1)}
           aria-label="Scroll categories left"
@@ -229,15 +230,15 @@ export default function HeroSection() {
 
         <div
           ref={carouselRef}
-          className="grid grid-rows-2 grid-flow-col auto-cols-[minmax(96px,1fr)] sm:auto-cols-[minmax(122px,1fr)] gap-x-4 gap-y-5 overflow-x-auto no-scrollbar scroll-smooth py-1"
+          className="grid grid-rows-2 grid-flow-col auto-cols-[minmax(80px,1fr)] sm:auto-cols-[minmax(122px,1fr)] gap-x-3 sm:gap-x-4 gap-y-4 sm:gap-y-5 overflow-x-auto no-scrollbar scroll-smooth py-1"
         >
           {CATEGORY_TILES.map((tile) => (
             <button
               key={tile.label}
               onClick={() => handleTileClick(tile)}
-              className="group flex flex-col items-center gap-2 text-center focus-visible:outline-none"
+              className="group flex flex-col items-center gap-1.5 sm:gap-2 text-center focus-visible:outline-none"
             >
-              <div className="w-20 h-20 sm:w-[86px] sm:h-[86px] rounded-xl overflow-hidden bg-neutral-100 ring-1 ring-neutral-200/60 group-hover:ring-neutral-950 group-hover:-translate-y-0.5 transition-all duration-200">
+              <div className="w-[70px] h-[70px] sm:w-[86px] sm:h-[86px] rounded-2xl sm:rounded-xl overflow-hidden bg-neutral-100 ring-1 ring-neutral-200/60 group-hover:ring-neutral-950 group-hover:-translate-y-0.5 transition-all duration-200">
                 <SafeImage
                   src={tile.image}
                   alt={tile.label}
@@ -246,7 +247,7 @@ export default function HeroSection() {
                   style={tile.style}
                 />
               </div>
-              <span className="text-[12px] font-medium text-neutral-800 group-hover:text-neutral-950 leading-snug max-w-[100px] truncate">
+              <span className="text-[11px] sm:text-[12px] font-medium text-neutral-800 group-hover:text-neutral-950 leading-tight max-w-[82px] sm:max-w-[100px] truncate">
                 {tile.label}
               </span>
             </button>
@@ -261,6 +262,36 @@ export default function HeroSection() {
           <ChevronRight className="w-4 h-4" />
         </button>
       </div>
+
+      {/* Mobile Live Offer Banner (matching reference screenshot) */}
+      {topCoupon && (
+        <button
+          type="button"
+          onClick={() => copyCoupon(topCoupon.code)}
+          className="md:hidden mt-4 w-full flex items-center justify-between gap-3 bg-[#c8f53a] text-neutral-950 px-3.5 py-2.5 rounded-lg text-left active:scale-[0.99] transition-transform"
+        >
+          <div className="min-w-0">
+            <div className="flex items-center gap-1.5">
+              <span className="px-1.5 py-0.5 rounded bg-white text-[9px] font-extrabold uppercase tracking-wider text-neutral-950">
+                Offer
+              </span>
+              <span className="font-display text-[13px] font-extrabold leading-tight truncate">
+                {topCoupon.discountPercent}% OFF
+                {topCoupon.maxDiscount ? ` (up to ₹${topCoupon.maxDiscount})` : ''}
+              </span>
+            </div>
+            <p className="text-[10px] font-semibold text-neutral-800 mt-0.5 truncate">
+              {topCoupon.minCartValue ? `Min order ₹${topCoupon.minCartValue} · Tap to copy` : 'Tap to copy coupon'}
+            </p>
+          </div>
+          <div className="shrink-0 pl-3 border-l border-dashed border-neutral-950/35 text-center">
+            <p className="text-[9px] font-bold uppercase tracking-wide text-neutral-800">Use Code</p>
+            <p className="mt-0.5 px-2.5 py-0.5 rounded-full bg-neutral-950 text-white font-mono text-[11px] font-extrabold">
+              {topCoupon.code}
+            </p>
+          </div>
+        </button>
+      )}
     </section>
   );
 }
