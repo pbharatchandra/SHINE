@@ -19,15 +19,17 @@ cd backend
 python -m venv venv
 source venv/bin/activate  # On Windows: venv\Scripts\activate
 pip install -r requirements.txt
-cp .env.example .env      # Fill in DB_*, Razorpay, and Gemini keys
+cp .env.example .env      # Fill in DB_*, FIREBASE_WEB_API_KEY, Razorpay, and Gemini keys
+python manage.py makemigrations store
 python manage.py migrate
-python manage.py seed_shine
 python manage.py createsuperuser
 python manage.py runserver 8000
 ```
 
 - Django API: `http://127.0.0.1:8000/api/`
 - Django Admin: `http://127.0.0.1:8000/admin/`
+
+PostgreSQL starts empty — add categories, brands, products, coupons, and seller profiles manually via Django Admin, the Seller Portal, or `python manage.py shell`.
 
 ### 2. React Frontend (`frontend/`)
 
@@ -50,7 +52,7 @@ You can import `render.yaml` as a Render Blueprint, or create three services man
    - **Root Directory:** `backend`
    - **Build Command:** `./build.sh`
    - **Start Command:** `gunicorn shine_backend.wsgi:application`
-   - **Environment Variables:** `DATABASE_URL`, `DJANGO_SECRET_KEY`, `DJANGO_DEBUG=False`, `FRONTEND_URL` (your deployed frontend URL), `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `GEMINI_API_KEY`.
+   - **Environment Variables:** `DATABASE_URL`, `DJANGO_SECRET_KEY`, `DJANGO_DEBUG=False`, `FRONTEND_URL` (your deployed frontend URL), `FIREBASE_WEB_API_KEY`, `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `GEMINI_API_KEY`.
 3. **Static Site (`shine-frontend`)**
    - **Root Directory:** `frontend`
    - **Build Command:** `npm install && npm run build`
@@ -58,7 +60,7 @@ You can import `render.yaml` as a Render Blueprint, or create three services man
    - **Rewrite Rule:** `/*` → `/index.html`
    - **Environment Variable:** `VITE_API_URL` (your deployed `shine-backend` URL, e.g. `https://shine-backend.onrender.com`).
 
-## Demo Credentials
+## Authentication
 
-- **Customer OTP Login:** any 10-digit phone number + OTP `1234`
-- **Seller Login:** switch to Seller Login in the sign-in screen and use OTP `1234`
+- **Customer Phone Login & Registration:** Firebase Phone OTP (6-digit code; supports test phone numbers configured in Firebase Console).
+- **Seller Login:** Firebase Phone OTP or Email/Password for an existing seller `CustomerProfile` (`role="seller"`) in PostgreSQL.

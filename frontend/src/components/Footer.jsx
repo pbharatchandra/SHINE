@@ -132,13 +132,8 @@ export default function Footer() {
           </div>
         </div>
 
-        <div className="mt-10 pt-5 border-t border-neutral-100 flex flex-col sm:flex-row items-center justify-between gap-2 text-[11px] text-neutral-500">
+        <div className="mt-10 pt-5 border-t border-neutral-100 flex items-center justify-center sm:justify-start text-[11px] text-neutral-500">
           <span>© 2026 SHINE All Rights Reserved</span>
-          <img
-            src="/assets/shine-logo.png"
-            alt="SHINE"
-            className="h-5 w-auto opacity-80 object-contain"
-          />
         </div>
       </div>
     </footer>

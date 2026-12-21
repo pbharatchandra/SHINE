@@ -86,7 +86,7 @@ export function StoreProvider({ children }) {
     const savedCustomer = readLS(LS_CUSTOMER, null);
     return savedCustomer?.id ? readLS(`${LS_WISHLIST}:${savedCustomer.id}`, []) : [];
   });
-  const [recentlyViewedIds, setRecentlyViewedIds] = useState(() => readLS(LS_RECENT, ['prod-1', 'prod-4']));
+  const [recentlyViewedIds, setRecentlyViewedIds] = useState(() => readLS(LS_RECENT, []));
 
   // Drawers, modals, audio & toasts
   const [cartOpen, setCartOpen] = useState(false);
