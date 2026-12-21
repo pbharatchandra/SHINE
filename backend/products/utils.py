@@ -4,20 +4,49 @@ import os
 import re
 import secrets
 import time
+import urllib.error
+import urllib.parse
 import urllib.request
 
 MAX_REVIEW_IMAGE_BYTES = 1024 * 1024
 MAX_PREVIEW_MEDIA_BYTES = 10 * 1024 * 1024
 CLOUDINARY_PUBLIC_ID_RE = re.compile(r"^shine/(products|reviews|previews)/[a-zA-Z0-9_/-]+$")
+MIME_EXT_MAP = {
+    "image/jpeg": "jpg",
+    "image/png": "png",
+    "image/webp": "webp",
+    "image/gif": "gif",
+    "video/mp4": "mp4",
+    "video/webm": "webm",
+    "video/quicktime": "mov",
+}
 
 
 def get_cloudinary_creds():
     clean = lambda v: (v or "").strip().strip('"').strip("'")
-    return (
-        clean(os.getenv("CLOUDINARY_CLOUD_NAME")),
-        clean(os.getenv("CLOUDINARY_API_KEY")),
-        clean(os.getenv("CLOUDINARY_API_SECRET")),
-    )
+    cloud_name = clean(os.getenv("CLOUDINARY_CLOUD_NAME"))
+    api_key = clean(os.getenv("CLOUDINARY_API_KEY"))
+    api_secret = clean(os.getenv("CLOUDINARY_API_SECRET"))
+    if not (cloud_name and api_key and api_secret):
+        raw_url = clean(os.getenv("CLOUDINARY_URL"))
+        if raw_url.startswith("cloudinary://"):
+            parsed = urllib.parse.urlparse(raw_url)
+            cloud_name = cloud_name or clean(parsed.hostname)
+            api_key = api_key or clean(urllib.parse.unquote(parsed.username or ""))
+            api_secret = api_secret or clean(urllib.parse.unquote(parsed.password or ""))
+    return cloud_name, api_key, api_secret
+
+
+def missing_cloudinary_vars():
+    cloud_name, api_key, api_secret = get_cloudinary_creds()
+    missing = []
+    if not cloud_name:
+        missing.append("CLOUDINARY_CLOUD_NAME")
+    if not api_key:
+        missing.append("CLOUDINARY_API_KEY")
+    if not api_secret:
+        missing.append("CLOUDINARY_API_SECRET")
+    return missing
 
 
 def has_cloudinary():
@@ -45,16 +74,7 @@ def upload_to_cloudinary(buf: bytes, mime: str, folder: str, filename: str, reso
     timestamp = str(int(time.time()))
     sig_base = f"folder={folder}&timestamp={timestamp}{api_secret}".encode("utf-8")
     signature = hashlib.sha1(sig_base).hexdigest()
-    ext_map = {
-        "image/jpeg": "jpg",
-        "image/png": "png",
-        "image/webp": "webp",
-        "image/gif": "gif",
-        "video/mp4": "mp4",
-        "video/webm": "webm",
-        "video/quicktime": "mov",
-    }
-    ext = ext_map.get(mime, "bin")
+    ext = MIME_EXT_MAP.get(mime, "bin")
     safe_name = re.sub(r"[^a-zA-Z0-9_-]", "", str(filename or "media"))[:28] or "media"
     boundary = f"----SHINEBoundary{secrets.token_hex(8)}"
 
@@ -79,15 +99,25 @@ def upload_to_cloudinary(buf: bytes, mime: str, folder: str, filename: str, reso
         f"\r\n--{boundary}--\r\n".encode("utf-8"),
     ])
 
-    url = f"https://api.cloudinary.com/v1_1/{cloud_name}/{resource_type}/upload"
+    url = f"https://api.cloudinary.com/v1_1/{urllib.parse.quote(cloud_name)}/{resource_type}/upload"
     req = urllib.request.Request(
         url,
         data=body,
         headers={"Content-Type": f"multipart/form-data; boundary={boundary}"},
         method="POST",
     )
-    with urllib.request.urlopen(req, timeout=30) as resp:
-        data = json.loads(resp.read().decode("utf-8"))
+    try:
+        with urllib.request.urlopen(req, timeout=30) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+    except urllib.error.HTTPError as exc:
+        err_msg = f"Cloudinary HTTP {exc.code}"
+        try:
+            payload = json.loads(exc.read().decode("utf-8"))
+            if isinstance(payload, dict) and payload.get("error", {}).get("message"):
+                err_msg = f"Cloudinary error: {payload['error']['message']}"
+        except Exception:
+            pass
+        raise RuntimeError(err_msg) from exc
     if not data.get("secure_url"):
         raise RuntimeError(data.get("error", {}).get("message", "Cloudinary upload failed."))
     pid = str(data.get("public_id", ""))

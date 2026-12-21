@@ -335,7 +335,7 @@ export default function WriteReviewModal({
 
             {!cloudinaryConfigured && (
               <p className="text-[11px] text-neutral-700 bg-neutral-100 border border-neutral-300 px-3 py-2 mb-2.5">
-                Photo uploads require Cloudinary secrets (CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY, CLOUDINARY_API_SECRET) in Secrets. You can still submit a text review now.
+                Photo uploads require Cloudinary credentials (CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY, CLOUDINARY_API_SECRET) in backend/.env. You can still submit a text review now.
               </p>
             )}
 

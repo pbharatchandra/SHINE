@@ -1,4 +1,5 @@
 import base64
+import binascii
 import re
 
 from django.db import transaction
@@ -16,6 +17,7 @@ from products.utils import (
     MAX_REVIEW_IMAGE_BYTES,
     has_cloudinary,
     is_valid_magic_bytes,
+    missing_cloudinary_vars,
     upload_to_cloudinary,
 )
 from .models import Review, ReviewVote
@@ -58,17 +60,25 @@ def review_upload_image_view(request):
             status=status.HTTP_403_FORBIDDEN,
         )
     if not has_cloudinary():
-        return Response({"error": "Cloudinary is not configured yet."}, status=status.HTTP_503_SERVICE_UNAVAILABLE)
+        missing = ", ".join(missing_cloudinary_vars())
+        return Response(
+            {"error": f"Cloudinary is not configured. Missing {missing} in backend/.env (restart Django after saving)."},
+            status=status.HTTP_503_SERVICE_UNAVAILABLE,
+        )
 
     m = re.match(r"^data:(image/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$", str(request.data.get("dataUrl", "")))
     if not m:
         return Response({"error": "Only JPG, PNG, or WEBP review images are supported."}, status=status.HTTP_400_BAD_REQUEST)
     mime = m.group(1)
-    buf = base64.b64decode(m.group(2))
+    try:
+        buf = base64.b64decode(m.group(2), validate=True)
+    except (binascii.Error, ValueError):
+        return Response({"error": "Invalid base64 image payload."}, status=status.HTTP_400_BAD_REQUEST)
     if not buf or len(buf) > MAX_REVIEW_IMAGE_BYTES or not is_valid_magic_bytes(buf, mime):
         return Response({"error": "Invalid image file or exceeds 1 MB limit."}, status=status.HTTP_400_BAD_REQUEST)
+    filename = request.data.get("filename", "review")
     try:
-        uploaded = upload_to_cloudinary(buf, mime, "shine/reviews", request.data.get("filename", "review"), "image")
+        uploaded = upload_to_cloudinary(buf, mime, "shine/reviews", filename, "image")
         return Response({**uploaded, "storage": "cloudinary"}, status=status.HTTP_201_CREATED)
     except Exception as exc:
         return Response({"error": str(exc)}, status=status.HTTP_502_BAD_GATEWAY)

@@ -1,4 +1,5 @@
 import base64
+import binascii
 import re
 import secrets
 from decimal import Decimal
@@ -21,6 +22,7 @@ from products.utils import (
     MAX_REVIEW_IMAGE_BYTES,
     has_cloudinary,
     is_valid_magic_bytes,
+    missing_cloudinary_vars,
     upload_to_cloudinary,
 )
 from reviews.models import Review
@@ -166,7 +168,11 @@ def seller_upload_media_view(request):
     if err:
         return err
     if not has_cloudinary():
-        return Response({"error": "Cloudinary is not configured."}, status=status.HTTP_503_SERVICE_UNAVAILABLE)
+        missing = ", ".join(missing_cloudinary_vars())
+        return Response(
+            {"error": f"Cloudinary is not configured. Missing {missing} in backend/.env (restart Django after saving)."},
+            status=status.HTTP_503_SERVICE_UNAVAILABLE,
+        )
     m = re.match(
         r"^data:(image/(?:gif|png|jpeg|webp)|video/(?:mp4|webm|quicktime));base64,([A-Za-z0-9+/=]+)$",
         str(request.data.get("dataUrl", "")),
@@ -180,7 +186,10 @@ def seller_upload_media_view(request):
     is_video = mime.startswith("video/")
     is_gif = mime == "image/gif"
     purpose = request.data.get("purpose") or ("preview" if (is_video or is_gif) else "product")
-    buf = base64.b64decode(m.group(2))
+    try:
+        buf = base64.b64decode(m.group(2), validate=True)
+    except (binascii.Error, ValueError):
+        return Response({"error": "Invalid base64 media payload."}, status=status.HTTP_400_BAD_REQUEST)
     max_bytes = MAX_REVIEW_IMAGE_BYTES if purpose == "product" else MAX_PREVIEW_MEDIA_BYTES
     if not buf or len(buf) > max_bytes or not is_valid_magic_bytes(buf, mime):
         return Response(
@@ -188,12 +197,13 @@ def seller_upload_media_view(request):
             status=status.HTTP_400_BAD_REQUEST,
         )
     folder = "shine/products" if purpose == "product" else "shine/previews"
+    filename = request.data.get("filename", purpose)
     try:
         uploaded = upload_to_cloudinary(
             buf,
             mime,
             folder,
-            request.data.get("filename", purpose),
+            filename,
             "video" if is_video else "image",
         )
         return Response({

@@ -4,7 +4,8 @@ from dotenv import load_dotenv
 import dj_database_url
 
 BASE_DIR = Path(__file__).resolve().parent.parent
-load_dotenv(BASE_DIR / ".env")
+load_dotenv(BASE_DIR / ".env", encoding="utf-8-sig")
+load_dotenv(BASE_DIR.parent / ".env", encoding="utf-8-sig")
 
 SECRET_KEY = os.getenv("DJANGO_SECRET_KEY", "dev-insecure-shine-secret-change-in-production")
 DEBUG = os.getenv("DJANGO_DEBUG", "True").lower() == "true"
@@ -103,6 +104,8 @@ USE_TZ = True
 
 STATIC_URL = "static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
+# Allow base64-encoded hover preview videos/GIFs up to 10 MB (~13.3 MB encoded).
+DATA_UPLOAD_MAX_MEMORY_SIZE = 15 * 1024 * 1024
 STORAGES = {
     "default": {
         "BACKEND": "django.core.files.storage.FileSystemStorage",
