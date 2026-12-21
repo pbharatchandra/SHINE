@@ -105,22 +105,10 @@ export const api = {
       body: JSON.stringify({ code, subtotal, ...(userId ? { userId } : {}) }),
     }),
 
-  requestOtp: (payload) =>
-    request('/api/auth/request-otp/', { method: 'POST', body: JSON.stringify(payload) }),
-  verifyOtp: (payload) =>
-    request('/api/auth/verify-otp/', { method: 'POST', body: JSON.stringify(payload) }),
-  requestRegisterOtp: (payload) =>
-    request('/api/auth/register/request-otp/', { method: 'POST', body: JSON.stringify(payload) }),
-  verifyRegisterOtp: (payload) =>
-    request('/api/auth/register/verify-otp/', { method: 'POST', body: JSON.stringify(payload) }),
+  login: (payload) =>
+    request('/api/auth/login/', { method: 'POST', body: JSON.stringify(payload) }),
   registerCustomer: (payload) =>
     request('/api/auth/register/', { method: 'POST', body: JSON.stringify(payload) }),
-  checkFirebasePhone: (payload) =>
-    request('/api/auth/firebase/check-phone/', { method: 'POST', body: JSON.stringify(payload) }),
-  firebaseLogin: (payload) =>
-    request('/api/auth/firebase/login/', { method: 'POST', body: JSON.stringify(payload) }),
-  firebaseRegister: (payload) =>
-    request('/api/auth/firebase/register/', { method: 'POST', body: JSON.stringify(payload) }),
   getSession: () => request('/api/auth/session/'),
   logout: (role) =>
     request('/api/auth/logout/', { method: 'POST', body: JSON.stringify(role ? { role } : {}) }),

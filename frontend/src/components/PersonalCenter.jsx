@@ -96,7 +96,7 @@ const POLICY_CONTENT = {
   privacy: {
     title: 'We Respect Your Privacy',
     paragraphs: [
-      'Phone sign-in and verification are powered by Firebase Authentication. SHINE stores only your order history, saved addresses, wishlist, and account preferences needed to fulfill your orders.',
+      'Accounts use email and password authentication managed by Django with salted password hashing. SHINE stores only your order history, saved addresses, wishlist, and account preferences needed to fulfill your orders.',
       'Session cookies are protected with HttpOnly signing, and your saved card entries are masked references only.',
     ],
   },
@@ -1164,7 +1164,7 @@ export default function PersonalCenter() {
                     <div>
                       <p className="text-xs font-bold text-neutral-950">Notification Sounds</p>
                       <p className="text-[11px] text-neutral-500 mt-0.5">
-                        Play subtle audio chimes for bag updates, voice search, OTP login, and order confirmations.
+                        Play subtle audio chimes for bag updates, voice search, sign-in, and order confirmations.
                       </p>
                     </div>
                   </div>

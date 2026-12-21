@@ -19,7 +19,6 @@ import {
 } from 'lucide-react';
 import { useStore } from '../context/StoreContext.jsx';
 import { api, resolveMediaUrl, clearAuthToken } from '../utils/api.js';
-import { signOutFirebase } from '../utils/firebase.js';
 import { normalizeColorVariants, getPriceRange } from '../utils/variants.js';
 import {
   compressImageUnder1MB,
@@ -528,7 +527,6 @@ export default function SellerPortal() {
             <button
               onClick={() => {
                 api.logout('seller').catch(() => {});
-                signOutFirebase().catch(() => {});
                 clearAuthToken('seller');
                 setSeller(null);
                 notify('Signed out of Seller Portal', 'info');
@@ -882,7 +880,7 @@ GRANT ALL PRIVILEGES ON DATABASE shine_db TO shine_user;
 cd backend
 python -m venv venv && source venv/bin/activate
 pip install -r requirements.txt
-cp .env.example .env   # add DB_NAME, DB_USER, DB_PASSWORD, FIREBASE_WEB_API_KEY, RAZORPAY_KEY_ID/SECRET
+cp .env.example .env   # add DB_NAME, DB_USER, DB_PASSWORD, RAZORPAY_KEY_ID/SECRET
 
 # 3. Migrate empty schema, create Django Admin superuser, run!
 python manage.py makemigrations store

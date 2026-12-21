@@ -95,7 +95,11 @@ def _resolve_user_from_token(token):
     decoded = _verify_session_token(token)
     if not decoded or not decoded["sub"].isdigit():
         return None
-    return CustomerProfile.objects.filter(pk=int(decoded["sub"]), role=decoded["role"]).first()
+    return CustomerProfile.objects.filter(
+        pk=int(decoded["sub"]),
+        role=decoded["role"],
+        is_active=True,
+    ).first()
 
 
 def _get_authenticated_user(request, prefer_role=None):
@@ -171,6 +175,7 @@ def _serialize_user(user: CustomerProfile):
         "gender": user.gender,
         "dob": user.dob.isoformat() if user.dob else "",
         "walletBalance": float(user.wallet_balance or 0),
+        "isActive": bool(user.is_active),
         "createdAt": user.created_at.isoformat() if user.created_at else None,
     }
 
@@ -691,373 +696,87 @@ def product_detail(_request, pk):
     })
 
 
-# ── Auth & Profile ───────────────────────────────────────────────────────────
+# ── Auth & Profile (Django Email + Password) ─────────────────────────────────
 def _is_valid_email(val):
     return bool(re.match(r"^[^\s@]+@[^\s@]+\.[^\s@]+$", str(val or "").strip()))
 
 
-def _sign_reg_token(channel: str, value: str) -> str:
-    payload_bytes = json.dumps({
-        "purpose": "reg_verify",
-        "channel": channel,
-        "value": value,
-        "exp": int(time.time()) + 15 * 60,
-    }).encode("utf-8")
-    payload = _b64url_encode(payload_bytes)
-    sig = _b64url_encode(hmac.new(_session_secret(), payload.encode("ascii"), hashlib.sha256).digest())
-    return f"{payload}.{sig}"
-
-
-def _verify_reg_token(token, expected_channel: str, expected_value: str) -> bool:
-    if not token or not isinstance(token, str) or "." not in token:
-        return False
-    parts = token.split(".")
-    if len(parts) != 2:
-        return False
-    payload, sig = parts
-    expected = _b64url_encode(hmac.new(_session_secret(), payload.encode("ascii"), hashlib.sha256).digest())
-    if not hmac.compare_digest(sig, expected):
-        return False
-    try:
-        data = json.loads(_b64url_decode(payload).decode("utf-8"))
-        if data.get("purpose") != "reg_verify" or int(data.get("exp", 0)) < int(time.time()):
-            return False
-        return data.get("channel") == expected_channel and str(data.get("value", "")) == expected_value
-    except Exception:
-        return False
-
-
 @api_view(["POST"])
-def request_otp(request):
-    role = request.data.get("role", "customer")
+def login_view(request):
+    role = str(request.data.get("role", "customer")).strip().lower()
     if role not in ("customer", "seller"):
         return Response({"error": "Invalid account role."}, status=status.HTTP_400_BAD_REQUEST)
-    identifier = (request.data.get("phone") or request.data.get("email") or "").strip()
-    if not identifier:
-        return Response({"error": "Phone number or email is required."}, status=status.HTTP_400_BAD_REQUEST)
-    if role == "seller":
-        seller_qs = CustomerProfile.objects.filter(role="seller")
-        seller = seller_qs.filter(email__iexact=identifier).first() if "@" in identifier else seller_qs.filter(phone__endswith=_normalize_phone_digits(identifier)).first()
-        if not seller:
-            cust_qs = CustomerProfile.objects.filter(role="customer")
-            is_cust = cust_qs.filter(email__iexact=identifier).exists() if "@" in identifier else cust_qs.filter(phone__endswith=_normalize_phone_digits(identifier)).exists()
-            return Response(
-                {
-                    "error": (
-                        "This account is registered as a customer and cannot access the Seller Portal."
-                        if is_cust
-                        else "No authorized seller account found for this mobile number or email."
-                    )
-                },
-                status=status.HTTP_403_FORBIDDEN,
-            )
-    else:
-        clean_phone = _normalize_phone_digits(identifier)
-        if len(clean_phone) < 10:
-            return Response({"error": "Please enter a valid 10-digit mobile number."}, status=status.HTTP_400_BAD_REQUEST)
-        if not CustomerProfile.objects.filter(role="customer", phone__endswith=clean_phone).exists():
-            return Response({
-                "sent": False,
-                "exists": False,
-                "isNewUser": True,
-                "phone": clean_phone,
-                "message": "New number detected. Please complete registration to create your account.",
-            })
-    return Response({
-        "sent": True,
-        "exists": True,
-        "isNewUser": False,
-        "identifier": identifier,
-        "role": role,
-        "expiresInSeconds": 30,
-        "demoOtp": "1234",
-        "message": "OTP sent successfully. Demo OTP: 1234",
-    })
 
+    email = str(request.data.get("email", "")).strip().lower()
+    password = str(request.data.get("password", ""))
+    if not _is_valid_email(email) or not password:
+        return Response(
+            {"error": "Please enter a valid email address and password."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
 
-@api_view(["POST"])
-def verify_otp(request):
-    role = request.data.get("role", "customer")
-    if role not in ("customer", "seller"):
-        return Response({"error": "Invalid account role."}, status=status.HTTP_400_BAD_REQUEST)
-    identifier = (request.data.get("phone") or request.data.get("email") or "").strip()
-    otp = str(request.data.get("otp", "")).strip()
-    if otp != "1234":
-        return Response({"error": "Invalid OTP. Use 1234 for demo login."}, status=status.HTTP_400_BAD_REQUEST)
+    user = CustomerProfile.objects.filter(email__iexact=email).first()
+    if not user or not user.check_password(password):
+        return Response({"error": "Invalid email or password."}, status=status.HTTP_401_UNAUTHORIZED)
+    if not user.is_active:
+        return Response(
+            {"error": "This account has been deactivated. Please contact support."},
+            status=status.HTTP_403_FORBIDDEN,
+        )
+    if user.role != role:
+        msg = (
+            "This account is registered as a customer and cannot access the Seller Portal."
+            if role == "seller"
+            else "This is a seller account. Please sign in through the Seller Login page."
+        )
+        return Response({"error": msg}, status=status.HTTP_403_FORBIDDEN)
 
-    if role == "seller":
-        seller_qs = CustomerProfile.objects.filter(role="seller")
-        seller = seller_qs.filter(email__iexact=identifier).first() if "@" in identifier else seller_qs.filter(phone__endswith=_normalize_phone_digits(identifier)).first()
-        if not seller:
-            cust_qs = CustomerProfile.objects.filter(role="customer")
-            is_cust = cust_qs.filter(email__iexact=identifier).exists() if "@" in identifier else cust_qs.filter(phone__endswith=_normalize_phone_digits(identifier)).exists()
-            return Response(
-                {
-                    "error": (
-                        "This account is registered as a customer and cannot access the Seller Portal."
-                        if is_cust
-                        else "No authorized seller account found for this mobile number or email."
-                    )
-                },
-                status=status.HTTP_403_FORBIDDEN,
-            )
-        token = _sign_session_token(seller)
-        res = Response({"verified": True, "user": _serialize_user(seller), "token": token})
-        return _set_session_cookie(res, "seller", token)
-
-    clean_phone = _normalize_phone_digits(identifier)
-    user = (
-        CustomerProfile.objects.filter(role="customer", email__iexact=identifier).first()
-        if "@" in identifier
-        else CustomerProfile.objects.filter(role="customer", phone__endswith=clean_phone or identifier).first()
-    )
-    if not user:
-        return Response({
-            "verified": False,
-            "exists": False,
-            "isNewUser": True,
-            "phone": clean_phone or identifier,
-            "message": "No account found for this mobile number. Please complete registration.",
-        })
     token = _sign_session_token(user)
-    res = Response({"verified": True, "user": _serialize_user(user), "token": token})
-    return _set_session_cookie(res, "customer", token)
-
-
-@api_view(["POST"])
-def register_request_otp_view(request):
-    channel = request.data.get("channel")
-    raw_value = str(request.data.get("value", "")).strip()
-    if channel not in ("email", "phone") or not raw_value:
-        return Response({"error": "Channel (email or phone) and value are required."}, status=status.HTTP_400_BAD_REQUEST)
-
-    if channel == "email":
-        normalized = raw_value.lower()
-        if not _is_valid_email(normalized):
-            return Response({"error": "Please enter a valid email address."}, status=status.HTTP_400_BAD_REQUEST)
-        if CustomerProfile.objects.filter(role="customer", email__iexact=normalized).exists():
-            return Response({"error": "An account with this email already exists. Please sign in instead.", "alreadyExists": True}, status=status.HTTP_409_CONFLICT)
-    else:
-        normalized = _normalize_phone_digits(raw_value)
-        if len(normalized) < 10:
-            return Response({"error": "Please enter a valid 10-digit mobile number."}, status=status.HTTP_400_BAD_REQUEST)
-        if CustomerProfile.objects.filter(role="customer", phone__endswith=normalized).exists():
-            return Response({"error": "An account with this mobile number already exists. Please sign in instead.", "alreadyExists": True}, status=status.HTTP_409_CONFLICT)
-
-    return Response({
-        "sent": True,
-        "channel": channel,
-        "value": normalized,
-        "expiresInSeconds": 30,
-        "demoOtp": "1234",
-        "message": f"OTP sent to {normalized if channel == 'email' else '+91 ' + normalized}. Demo OTP: 1234",
-    })
-
-
-@api_view(["POST"])
-def register_verify_otp_view(request):
-    channel = request.data.get("channel")
-    raw_value = str(request.data.get("value", "")).strip()
-    otp = str(request.data.get("otp", "")).strip()
-    if channel not in ("email", "phone") or not raw_value or not otp:
-        return Response({"error": "Channel, value, and 4-digit OTP are required."}, status=status.HTTP_400_BAD_REQUEST)
-    normalized = raw_value.lower() if channel == "email" else _normalize_phone_digits(raw_value)
-    if channel == "email" and not _is_valid_email(normalized):
-        return Response({"error": "Please enter a valid email address."}, status=status.HTTP_400_BAD_REQUEST)
-    if channel == "phone" and len(normalized) < 10:
-        return Response({"error": "Please enter a valid 10-digit mobile number."}, status=status.HTTP_400_BAD_REQUEST)
-    if otp != "1234":
-        return Response({"error": "Invalid OTP. Please enter 1234 for demo verification."}, status=status.HTTP_400_BAD_REQUEST)
-    return Response({
-        "verified": True,
-        "channel": channel,
-        "value": normalized,
-        "verificationToken": _sign_reg_token(channel, normalized),
-    })
+    res = Response({"authenticated": True, "user": _serialize_user(user), "token": token})
+    return _set_session_cookie(res, user.role, token)
 
 
 @api_view(["POST"])
 def register_view(request):
     raw_name = " ".join(str(request.data.get("name", "")).strip().split())[:100]
     email = str(request.data.get("email", "")).strip().lower()
-    phone = _normalize_phone_digits(request.data.get("phone", ""))
-    email_token = request.data.get("emailVerificationToken")
-    phone_token = request.data.get("phoneVerificationToken")
+    password = str(request.data.get("password", ""))
+    confirm_password = request.data.get("confirmPassword")
+    raw_phone = str(request.data.get("phone", "")).strip()
+    phone = _normalize_phone_digits(raw_phone) if raw_phone else ""
 
     if len(raw_name) < 2:
         return Response({"error": "Please enter your full name."}, status=status.HTTP_400_BAD_REQUEST)
     if not _is_valid_email(email):
         return Response({"error": "Please enter a valid email address."}, status=status.HTTP_400_BAD_REQUEST)
-    if len(phone) < 10:
-        return Response({"error": "Please enter a valid 10-digit mobile number."}, status=status.HTTP_400_BAD_REQUEST)
-    if not _verify_reg_token(email_token, "email", email):
-        return Response({"error": "Please verify your email address with OTP before creating your account."}, status=status.HTTP_400_BAD_REQUEST)
-    if not _verify_reg_token(phone_token, "phone", phone):
-        return Response({"error": "Please verify your mobile number with OTP before creating your account."}, status=status.HTTP_400_BAD_REQUEST)
-    if CustomerProfile.objects.filter(role="customer", phone__endswith=phone).exists():
-        return Response({"error": "An account with this mobile number already exists. Please sign in."}, status=status.HTTP_409_CONFLICT)
-    if CustomerProfile.objects.filter(role="customer", email__iexact=email).exists():
-        return Response({"error": "An account with this email already exists. Please sign in."}, status=status.HTTP_409_CONFLICT)
-
-    parts = raw_name.split(" ")
-    first_name = parts[0] or raw_name
-    last_name = " ".join(parts[1:])
-    user = CustomerProfile.objects.create(
-        role="customer",
-        phone=phone,
-        email=email,
-        first_name=first_name,
-        last_name=last_name,
-        screen_name=first_name,
-        wallet_balance=Decimal("250.00"),
-    )
-    token = _sign_session_token(user)
-    res = Response({"created": True, "user": _serialize_user(user), "token": token}, status=status.HTTP_201_CREATED)
-    return _set_session_cookie(res, "customer", token)
-
-
-def _verify_firebase_id_token(id_token: str):
-    """
-    Verify a Firebase ID token directly against Firebase Auth's accounts:lookup endpoint
-    (zero extra Python dependencies). Uses FIREBASE_WEB_API_KEY env var.
-    """
-    if not id_token or not isinstance(id_token, str):
-        raise ValueError("Missing Firebase authentication token.")
-    api_key = (os.getenv("FIREBASE_WEB_API_KEY") or os.getenv("VITE_FIREBASE_API_KEY") or "").strip()
-    if not api_key:
-        raise ValueError("FIREBASE_WEB_API_KEY is not configured on the Django server.")
-    url = f"https://identitytoolkit.googleapis.com/v1/accounts:lookup?key={api_key}"
-    payload = json.dumps({"idToken": id_token}).encode("utf-8")
-    req = urllib.request.Request(url, data=payload, headers={"Content-Type": "application/json"}, method="POST")
-    try:
-        with urllib.request.urlopen(req, timeout=10) as resp:
-            data = json.loads(resp.read().decode("utf-8"))
-    except Exception as exc:
-        raise ValueError(f"Firebase token verification failed: {exc}")
-    users = data.get("users") or []
-    if not users:
-        raise ValueError("Invalid or expired Firebase token.")
-    u = users[0]
-    phone_raw = u.get("phoneNumber") or ""
-    return {
-        "uid": str(u.get("localId", "")),
-        "phone": _normalize_phone_digits(phone_raw) if phone_raw else "",
-        "email": str(u.get("email", "")).strip().lower(),
-        "emailVerified": bool(u.get("emailVerified")),
-    }
-
-
-@api_view(["POST"])
-def firebase_check_phone_view(request):
-    clean_phone = _normalize_phone_digits(request.data.get("phone", ""))
-    if len(clean_phone) < 10:
-        return Response({"error": "Please enter a valid 10-digit mobile number."}, status=status.HTTP_400_BAD_REQUEST)
-    role = "seller" if request.data.get("role") == "seller" else "customer"
-    exists = CustomerProfile.objects.filter(role=role, phone__endswith=clean_phone).exists()
-    if role == "seller" and not exists:
-        is_cust = CustomerProfile.objects.filter(role="customer", phone__endswith=clean_phone).exists()
+    if len(password) < 8:
+        return Response({"error": "Password must be at least 8 characters long."}, status=status.HTTP_400_BAD_REQUEST)
+    if confirm_password is not None and password != str(confirm_password):
+        return Response({"error": "Passwords do not match."}, status=status.HTTP_400_BAD_REQUEST)
+    if raw_phone and len(phone) < 10:
+        return Response({"error": "Please enter a valid 10-digit mobile number or leave it blank."}, status=status.HTTP_400_BAD_REQUEST)
+    if CustomerProfile.objects.filter(email__iexact=email).exists():
         return Response(
-            {
-                "exists": False,
-                "error": (
-                    "This account is registered as a customer and cannot access the Seller Portal."
-                    if is_cust
-                    else "No authorized seller account found for this mobile number."
-                ),
-            },
-            status=status.HTTP_403_FORBIDDEN,
+            {"error": "An account with this email already exists. Please sign in instead."},
+            status=status.HTTP_409_CONFLICT,
         )
-    return Response({"exists": exists, "isNewUser": not exists, "phone": clean_phone})
-
-
-@api_view(["POST"])
-def firebase_login_view(request):
-    role = request.data.get("role", "customer")
-    if role not in ("customer", "seller"):
-        return Response({"error": "Invalid account role."}, status=status.HTTP_400_BAD_REQUEST)
-    try:
-        claims = _verify_firebase_id_token(request.data.get("idToken", ""))
-    except ValueError as exc:
-        return Response({"error": str(exc)}, status=status.HTTP_401_UNAUTHORIZED)
-
-    qs = CustomerProfile.objects.filter(role=role)
-    user = None
-    if claims["uid"]:
-        user = qs.filter(firebase_uid=claims["uid"]).first()
-    if not user and claims["email"]:
-        user = qs.filter(email__iexact=claims["email"]).first()
-    if not user and claims["phone"]:
-        user = qs.filter(phone__endswith=claims["phone"]).first()
-
-    if role == "seller":
-        if not user:
-            return Response({"error": "No authorized seller account found for this Firebase account."}, status=status.HTTP_403_FORBIDDEN)
-        if claims["uid"] and not user.firebase_uid:
-            user.firebase_uid = claims["uid"]
-            user.save(update_fields=["firebase_uid"])
-        token = _sign_session_token(user)
-        res = Response({"authenticated": True, "verified": True, "user": _serialize_user(user), "token": token})
-        return _set_session_cookie(res, "seller", token)
-
-    if not user:
-        return Response({
-            "authenticated": False,
-            "verified": False,
-            "isNewUser": True,
-            "phone": claims["phone"],
-            "email": claims["email"],
-            "message": "No SHINE account found yet. Please complete registration.",
-        })
-    if claims["uid"] and not user.firebase_uid:
-        user.firebase_uid = claims["uid"]
-        user.save(update_fields=["firebase_uid"])
-    token = _sign_session_token(user)
-    res = Response({"authenticated": True, "verified": True, "user": _serialize_user(user), "token": token})
-    return _set_session_cookie(res, "customer", token)
-
-
-@api_view(["POST"])
-def firebase_register_view(request):
-    raw_name = " ".join(str(request.data.get("name", "")).strip().split())[:100]
-    email = str(request.data.get("email", "")).strip().lower()
-    phone = _normalize_phone_digits(request.data.get("phone", ""))
-    email_token = request.data.get("emailVerificationToken")
-    phone_id_token = request.data.get("phoneIdToken", "")
-
-    if len(raw_name) < 2:
-        return Response({"error": "Please enter your full name."}, status=status.HTTP_400_BAD_REQUEST)
-    if not _is_valid_email(email):
-        return Response({"error": "Please enter a valid email address."}, status=status.HTTP_400_BAD_REQUEST)
-    if len(phone) < 10:
-        return Response({"error": "Please enter a valid 10-digit mobile number."}, status=status.HTTP_400_BAD_REQUEST)
-    if not _verify_reg_token(email_token, "email", email):
-        return Response({"error": "Please verify your email address with OTP first."}, status=status.HTTP_400_BAD_REQUEST)
-    try:
-        phone_claims = _verify_firebase_id_token(phone_id_token)
-    except ValueError as exc:
-        return Response({"error": str(exc)}, status=status.HTTP_401_UNAUTHORIZED)
-    if not phone_claims["phone"] or phone_claims["phone"] != phone:
-        return Response({"error": "Firebase verified mobile number does not match the entered number."}, status=status.HTTP_400_BAD_REQUEST)
-    if phone_claims["uid"] and CustomerProfile.objects.filter(firebase_uid=phone_claims["uid"]).exists():
-        return Response({"error": "This Firebase account is already linked to a SHINE user. Please sign in."}, status=status.HTTP_409_CONFLICT)
-    if CustomerProfile.objects.filter(role="customer", phone__endswith=phone).exists():
-        return Response({"error": "An account with this mobile number already exists. Please sign in."}, status=status.HTTP_409_CONFLICT)
-    if CustomerProfile.objects.filter(role="customer", email__iexact=email).exists():
-        return Response({"error": "An account with this email already exists. Please sign in."}, status=status.HTTP_409_CONFLICT)
 
     parts = raw_name.split(" ")
     first_name = parts[0] or raw_name
     last_name = " ".join(parts[1:])
-    user = CustomerProfile.objects.create(
+    user = CustomerProfile(
         role="customer",
-        firebase_uid=phone_claims["uid"] or None,
-        phone=phone,
         email=email,
+        phone=phone,
         first_name=first_name,
         last_name=last_name,
         screen_name=first_name,
         wallet_balance=Decimal("250.00"),
+        is_active=True,
     )
+    user.set_password(password)
+    user.save()
+
     token = _sign_session_token(user)
     res = Response({"created": True, "user": _serialize_user(user), "token": token}, status=status.HTTP_201_CREATED)
     return _set_session_cookie(res, "customer", token)
@@ -1096,12 +815,19 @@ def profile_view(request, user_id):
             "firstName": "first_name",
             "lastName": "last_name",
             "screenName": "screen_name",
-            "storeName": "store_name",
-            "email": "email",
             "phone": "phone",
             "gender": "gender",
             "dob": "dob",
         }
+        if auth_user.role == "seller":
+            mapping["storeName"] = "store_name"
+        if "email" in request.data:
+            new_email = str(request.data["email"] or "").strip().lower()
+            if not _is_valid_email(new_email):
+                return Response({"error": "Please enter a valid email address."}, status=status.HTTP_400_BAD_REQUEST)
+            if CustomerProfile.objects.filter(email__iexact=new_email).exclude(pk=user.id).exists():
+                return Response({"error": "Another account already uses this email address."}, status=status.HTTP_409_CONFLICT)
+            user.email = new_email
         for src, dst in mapping.items():
             if src in request.data:
                 val = request.data[src]

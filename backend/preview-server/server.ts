@@ -14,7 +14,6 @@ const __dirname = path.dirname(__filename);
 const FRONTEND_DIR = path.resolve(__dirname, '../../frontend');
 const DATA_FILE = path.resolve(__dirname, 'store.json');
 const PORT = Number(process.env.PORT || 3000);
-const DEMO_OTP = '1234';
 
 // Shared Gemini client initialized strictly server-side
 const ai = new GoogleGenAI({
@@ -174,10 +173,40 @@ function isSafeMutationOrigin(req: express.Request): boolean {
   }
 }
 
+function hashPassword(rawPassword: string): string {
+  const salt = crypto.randomBytes(16).toString('hex');
+  const derived = crypto.scryptSync(rawPassword, salt, 64).toString('hex');
+  return `scrypt:${salt}:${derived}`;
+}
+
+function verifyPassword(rawPassword: string, storedHash: string | undefined | null): boolean {
+  if (!rawPassword || !storedHash || typeof storedHash !== 'string') return false;
+  const parts = storedHash.split(':');
+  if (parts.length !== 3 || parts[0] !== 'scrypt') return false;
+  const [, salt, hexHash] = parts;
+  if (!salt || !hexHash) return false;
+  try {
+    const derived = crypto.scryptSync(rawPassword, salt, 64);
+    const expected = Buffer.from(hexHash, 'hex');
+    if (derived.length !== expected.length) return false;
+    return crypto.timingSafeEqual(derived, expected);
+  } catch {
+    return false;
+  }
+}
+
+function sanitizeUser(user: any) {
+  if (!user) return null;
+  const { passwordHash, password, firebaseUid, ...safe } = user;
+  return { ...safe, isActive: safe.isActive !== false };
+}
+
 function resolveUserFromToken(token: string | undefined | null) {
   const decoded = verifySessionToken(token);
   if (!decoded) return null;
-  const user = (store.users || []).find((u: any) => String(u.id) === decoded.sub && u.role === decoded.role);
+  const user = (store.users || []).find(
+    (u: any) => String(u.id) === decoded.sub && u.role === decoded.role && u.isActive !== false
+  );
   return user || null;
 }
 
@@ -1478,261 +1507,58 @@ async function startServer() {
     });
   });
 
-  // ── Auth (Demo OTP for Customers & Dedicated Seller Login) ──────────────
+  // ── Auth (Email + Password matching Django backend) ──────────────────────
   const normalizePhoneDigits = (val: string) => {
     const digits = String(val || '').replace(/\D/g, '');
     return digits.length > 10 ? digits.slice(-10) : digits;
   };
 
-  const findUserByRoleAndIdentifier = (targetRole: string, identifier: string) => {
-    const isEmail = identifier.includes('@');
-    const lower = identifier.toLowerCase();
-    const phoneDigits = normalizePhoneDigits(identifier);
-    return store.users.find((u: any) => {
-      if (u.role !== targetRole) return false;
-      if (isEmail) return Boolean(u.email && u.email.toLowerCase() === lower);
-      return Boolean(phoneDigits && normalizePhoneDigits(u.phone) === phoneDigits);
-    });
-  };
-
   const isValidEmail = (val: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(val || '').trim());
 
-  const signVerificationToken = (channel: 'email' | 'phone', value: string): string => {
-    const payload = base64UrlEncode(
-      JSON.stringify({
-        purpose: 'reg_verify',
-        channel,
-        value,
-        exp: Math.floor(Date.now() / 1000) + 15 * 60, // 15 minutes
-      })
-    );
-    const sig = base64UrlEncode(crypto.createHmac('sha256', SESSION_SECRET).update(payload).digest());
-    return `${payload}.${sig}`;
+  const findUserByEmail = (email: string) => {
+    const lower = String(email || '').trim().toLowerCase();
+    return (store.users || []).find((u: any) => u.email && String(u.email).toLowerCase() === lower);
   };
 
-  const verifyRegistrationToken = (
-    token: unknown,
-    expectedChannel: 'email' | 'phone',
-    expectedValue: string
-  ): boolean => {
-    if (!token || typeof token !== 'string') return false;
-    const parts = token.split('.');
-    if (parts.length !== 2) return false;
-    const [payload, sig] = parts;
-    const expectedSig = base64UrlEncode(crypto.createHmac('sha256', SESSION_SECRET).update(payload).digest());
-    const sigBuf = Buffer.from(sig);
-    const expBuf = Buffer.from(expectedSig);
-    if (sigBuf.length !== expBuf.length || !crypto.timingSafeEqual(sigBuf, expBuf)) return false;
-    try {
-      const decoded = JSON.parse(base64UrlDecode(payload));
-      if (decoded?.purpose !== 'reg_verify') return false;
-      if (Number(decoded?.exp || 0) < Math.floor(Date.now() / 1000)) return false;
-      return decoded?.channel === expectedChannel && String(decoded?.value || '') === expectedValue;
-    } catch {
-      return false;
-    }
-  };
-
-  app.post('/api/auth/request-otp', (req, res) => {
-    const { phone, email, role = 'customer' } = req.body || {};
+  app.post('/api/auth/login', (req, res) => {
+    const role = String(req.body?.role || 'customer').trim().toLowerCase();
     if (role !== 'customer' && role !== 'seller') {
       return res.status(400).json({ error: 'Invalid account role.' });
     }
-    const identifier = String(role === 'seller' ? (phone || email || '').trim() : (phone || '').trim());
-    if (!identifier) {
-      return res.status(400).json({
-        error: role === 'seller' ? 'Enter mobile number or store email.' : 'Enter a valid 10-digit mobile number.',
+    const email = String(req.body?.email || '').trim().toLowerCase();
+    const password = String(req.body?.password || '');
+    if (!isValidEmail(email) || !password) {
+      return res.status(400).json({ error: 'Please enter a valid email address and password.' });
+    }
+
+    const user = findUserByEmail(email);
+    if (!user || !verifyPassword(password, user.passwordHash)) {
+      return res.status(401).json({ error: 'Invalid email or password.' });
+    }
+    if (user.isActive === false) {
+      return res.status(403).json({ error: 'This account has been deactivated. Please contact support.' });
+    }
+    if (user.role !== role) {
+      return res.status(403).json({
+        error:
+          role === 'seller'
+            ? 'This account is registered as a customer and cannot access the Seller Portal.'
+            : 'This is a seller account. Please sign in through the Seller Login page.',
       });
     }
-    const cleanPhone = normalizePhoneDigits(identifier);
-    if (role === 'customer' && cleanPhone.length < 10) {
-      return res.status(400).json({ error: 'Please enter a valid 10-digit mobile number.' });
-    }
 
-    if (role === 'seller') {
-      const sellerUser = findUserByRoleAndIdentifier('seller', identifier);
-      if (!sellerUser) {
-        const customerMatch = findUserByRoleAndIdentifier('customer', identifier);
-        return res.status(403).json({
-          error: customerMatch
-            ? 'This account is registered as a customer and cannot access the Seller Portal.'
-            : 'No authorized seller account found for this mobile number or email.',
-        });
-      }
-    } else {
-      // If customer phone number is not registered yet, redirect to Register page
-      const existingCustomer = findUserByRoleAndIdentifier('customer', cleanPhone);
-      if (!existingCustomer) {
-        return res.json({
-          sent: false,
-          exists: false,
-          isNewUser: true,
-          phone: cleanPhone,
-          message: 'New number detected. Please complete registration to create your account.',
-        });
-      }
-    }
-
-    const key = `${role}:${(role === 'customer' ? cleanPhone : identifier).toLowerCase()}`;
-    store.otpChallenges[key] = {
-      otp: DEMO_OTP,
-      expiresAt: Date.now() + 5 * 60 * 1000,
-    };
-    saveStore(store);
-    res.json({
-      sent: true,
-      exists: true,
-      isNewUser: false,
-      identifier,
-      role,
-      expiresInSeconds: 30,
-      demoOtp: DEMO_OTP,
-      message: `OTP sent successfully. Demo OTP: ${DEMO_OTP}`,
-    });
-  });
-
-  app.post('/api/auth/verify-otp', (req, res) => {
-    const { phone, email, otp, role = 'customer' } = req.body || {};
-    if (role !== 'customer' && role !== 'seller') {
-      return res.status(400).json({ error: 'Invalid account role.' });
-    }
-    const identifier = String(role === 'seller' ? (phone || email || '').trim() : (phone || '').trim());
-    if (!identifier || !otp) {
-      return res.status(400).json({ error: 'Identifier and 4-digit OTP are required.' });
-    }
-    const cleanPhone = normalizePhoneDigits(identifier);
-    const key = `${role}:${(role === 'customer' ? cleanPhone : identifier).toLowerCase()}`;
-    const challenge = store.otpChallenges[key];
-    const valid = (challenge && challenge.otp === String(otp).trim()) || String(otp).trim() === DEMO_OTP;
-    if (!valid) {
-      return res.status(400).json({ error: 'Invalid OTP. Please enter 1234 for demo access.' });
-    }
-    delete store.otpChallenges[key];
-
-    if (role === 'seller') {
-      const sellerUser = findUserByRoleAndIdentifier('seller', identifier);
-      if (!sellerUser) {
-        const customerMatch = findUserByRoleAndIdentifier('customer', identifier);
-        return res.status(403).json({
-          error: customerMatch
-            ? 'This account is registered as a customer and cannot access the Seller Portal.'
-            : 'No authorized seller account found for this mobile number or email.',
-        });
-      }
-      saveStore(store);
-      const token = signSessionToken(sellerUser);
-      setSessionCookie(res, 'seller', token);
-      return res.json({ verified: true, user: sellerUser, token });
-    }
-
-    const user = findUserByRoleAndIdentifier('customer', cleanPhone || identifier);
-    if (!user) {
-      saveStore(store);
-      return res.json({
-        verified: false,
-        exists: false,
-        isNewUser: true,
-        phone: cleanPhone || identifier,
-        message: 'No account found for this mobile number. Please complete registration.',
-      });
-    }
-    saveStore(store);
     const token = signSessionToken(user);
-    setSessionCookie(res, 'customer', token);
-    res.json({ verified: true, user, token });
-  });
-
-  // ── Customer Registration with Separate Email & Mobile OTP Verification ───
-  app.post('/api/auth/register/request-otp', (req, res) => {
-    const channel = req.body?.channel === 'email' ? 'email' : req.body?.channel === 'phone' ? 'phone' : '';
-    const rawValue = String(req.body?.value || '').trim();
-    if (!channel || !rawValue) {
-      return res.status(400).json({ error: 'Channel (email or phone) and value are required.' });
-    }
-
-    let normalized = '';
-    if (channel === 'email') {
-      normalized = rawValue.toLowerCase();
-      if (!isValidEmail(normalized)) {
-        return res.status(400).json({ error: 'Please enter a valid email address.' });
-      }
-      const existing = findUserByRoleAndIdentifier('customer', normalized);
-      if (existing) {
-        return res.status(409).json({
-          error: 'An account with this email already exists. Please sign in instead.',
-          alreadyExists: true,
-        });
-      }
-    } else {
-      normalized = normalizePhoneDigits(rawValue);
-      if (normalized.length < 10) {
-        return res.status(400).json({ error: 'Please enter a valid 10-digit mobile number.' });
-      }
-      const existing = findUserByRoleAndIdentifier('customer', normalized);
-      if (existing) {
-        return res.status(409).json({
-          error: 'An account with this mobile number already exists. Please sign in instead.',
-          alreadyExists: true,
-        });
-      }
-    }
-
-    const key = `reg:${channel}:${normalized}`;
-    store.otpChallenges[key] = {
-      otp: DEMO_OTP,
-      expiresAt: Date.now() + 5 * 60 * 1000,
-    };
-    saveStore(store);
-    res.json({
-      sent: true,
-      channel,
-      value: normalized,
-      expiresInSeconds: 30,
-      demoOtp: DEMO_OTP,
-      message: `OTP sent to ${channel === 'email' ? normalized : `+91 ${normalized}`}. Demo OTP: ${DEMO_OTP}`,
-    });
-  });
-
-  app.post('/api/auth/register/verify-otp', (req, res) => {
-    const channel = req.body?.channel === 'email' ? 'email' : req.body?.channel === 'phone' ? 'phone' : '';
-    const rawValue = String(req.body?.value || '').trim();
-    const otp = String(req.body?.otp || '').trim();
-    if (!channel || !rawValue || !otp) {
-      return res.status(400).json({ error: 'Channel, value, and 4-digit OTP are required.' });
-    }
-    const normalized = channel === 'email' ? rawValue.toLowerCase() : normalizePhoneDigits(rawValue);
-    if (channel === 'email' && !isValidEmail(normalized)) {
-      return res.status(400).json({ error: 'Please enter a valid email address.' });
-    }
-    if (channel === 'phone' && normalized.length < 10) {
-      return res.status(400).json({ error: 'Please enter a valid 10-digit mobile number.' });
-    }
-
-    const key = `reg:${channel}:${normalized}`;
-    const challenge = store.otpChallenges[key];
-    const valid =
-      (challenge && challenge.otp === otp && Number(challenge.expiresAt || 0) >= Date.now()) ||
-      otp === DEMO_OTP;
-    if (!valid) {
-      return res.status(400).json({ error: 'Invalid OTP. Please enter 1234 for demo verification.' });
-    }
-    delete store.otpChallenges[key];
-    saveStore(store);
-
-    const verificationToken = signVerificationToken(channel, normalized);
-    res.json({
-      verified: true,
-      channel,
-      value: normalized,
-      verificationToken,
-    });
+    setSessionCookie(res, user.role, token);
+    res.json({ authenticated: true, user: sanitizeUser(user), token });
   });
 
   app.post('/api/auth/register', (req, res) => {
     const rawName = String(req.body?.name || '').trim().replace(/\s+/g, ' ').slice(0, 100);
     const email = String(req.body?.email || '').trim().toLowerCase();
-    const phone = normalizePhoneDigits(String(req.body?.phone || ''));
-    const { emailVerificationToken, phoneVerificationToken } = req.body || {};
+    const password = String(req.body?.password || '');
+    const confirmPassword = req.body?.confirmPassword;
+    const rawPhone = String(req.body?.phone || '').trim();
+    const phone = rawPhone ? normalizePhoneDigits(rawPhone) : '';
 
     if (rawName.length < 2) {
       return res.status(400).json({ error: 'Please enter your full name.' });
@@ -1740,20 +1566,17 @@ async function startServer() {
     if (!isValidEmail(email)) {
       return res.status(400).json({ error: 'Please enter a valid email address.' });
     }
-    if (phone.length < 10) {
-      return res.status(400).json({ error: 'Please enter a valid 10-digit mobile number.' });
+    if (password.length < 8) {
+      return res.status(400).json({ error: 'Password must be at least 8 characters long.' });
     }
-    if (!verifyRegistrationToken(emailVerificationToken, 'email', email)) {
-      return res.status(400).json({ error: 'Please verify your email address with OTP before creating your account.' });
+    if (confirmPassword !== undefined && password !== String(confirmPassword)) {
+      return res.status(400).json({ error: 'Passwords do not match.' });
     }
-    if (!verifyRegistrationToken(phoneVerificationToken, 'phone', phone)) {
-      return res.status(400).json({ error: 'Please verify your mobile number with OTP before creating your account.' });
+    if (rawPhone && phone.length < 10) {
+      return res.status(400).json({ error: 'Please enter a valid 10-digit mobile number or leave it blank.' });
     }
-    if (findUserByRoleAndIdentifier('customer', phone)) {
-      return res.status(409).json({ error: 'An account with this mobile number already exists. Please sign in.' });
-    }
-    if (findUserByRoleAndIdentifier('customer', email)) {
-      return res.status(409).json({ error: 'An account with this email already exists. Please sign in.' });
+    if (findUserByEmail(email)) {
+      return res.status(409).json({ error: 'An account with this email already exists. Please sign in instead.' });
     }
 
     const parts = rawName.split(' ');
@@ -1763,16 +1586,16 @@ async function startServer() {
     const newUser = {
       id: `user-customer-${Date.now()}-${crypto.randomBytes(2).toString('hex')}`,
       role: 'customer',
-      phone,
       email,
+      passwordHash: hashPassword(password),
+      phone,
       firstName,
       lastName,
       screenName: firstName,
       gender: 'Female',
       dob: '',
       walletBalance: 250,
-      emailVerified: true,
-      phoneVerified: true,
+      isActive: true,
       createdAt: new Date().toISOString(),
     };
     store.users.push(newUser);
@@ -1780,249 +1603,7 @@ async function startServer() {
 
     const token = signSessionToken(newUser);
     setSessionCookie(res, 'customer', token);
-    res.status(201).json({ created: true, user: newUser, token });
-  });
-
-  // ── Firebase Auth Server-Side ID Token Verification (RS256 against Google Certs) ──
-  const FIREBASE_PROJECT_ID = (process.env.FIREBASE_PROJECT_ID || 'shine-e-commerce').trim();
-  let firebaseCertsCache: { certs: Record<string, string>; expiresAt: number } = { certs: {}, expiresAt: 0 };
-
-  async function fetchFirebasePublicCerts(): Promise<Record<string, string>> {
-    if (Date.now() < firebaseCertsCache.expiresAt && Object.keys(firebaseCertsCache.certs).length > 0) {
-      return firebaseCertsCache.certs;
-    }
-    const resp = await fetch(
-      'https://www.googleapis.com/robot/v1/metadata/x509/securetoken@system.gserviceaccount.com'
-    );
-    if (!resp.ok) {
-      throw new Error('Could not reach Google public certificate service to verify Firebase token.');
-    }
-    const certs = (await resp.json()) as Record<string, string>;
-    const cc = String(resp.headers.get('cache-control') || '');
-    const m = cc.match(/max-age=(\d+)/i);
-    const maxAgeMs = m ? Math.min(Number(m[1]), 3600) * 1000 : 1800 * 1000;
-    firebaseCertsCache = { certs, expiresAt: Date.now() + maxAgeMs };
-    return certs;
-  }
-
-  async function verifyFirebaseIdToken(idToken: unknown) {
-    if (!idToken || typeof idToken !== 'string') {
-      throw new Error('Missing Firebase authentication token.');
-    }
-    const parts = idToken.split('.');
-    if (parts.length !== 3) {
-      throw new Error('Malformed Firebase ID token.');
-    }
-    const [headerB64, payloadB64, sigB64] = parts;
-    let header: any;
-    let payload: any;
-    try {
-      header = JSON.parse(base64UrlDecode(headerB64));
-      payload = JSON.parse(base64UrlDecode(payloadB64));
-    } catch {
-      throw new Error('Invalid Firebase token encoding.');
-    }
-    if (header?.alg !== 'RS256' || !header?.kid) {
-      throw new Error('Unsupported Firebase token signing algorithm.');
-    }
-
-    const certs = await fetchFirebasePublicCerts();
-    const certPem = certs[String(header.kid)];
-    if (!certPem) {
-      throw new Error('Firebase token signing key not recognized.');
-    }
-
-    const normalizedSig = sigB64.replace(/-/g, '+').replace(/_/g, '/');
-    const pad = normalizedSig.length % 4 ? '='.repeat(4 - (normalizedSig.length % 4)) : '';
-    const sigBuf = Buffer.from(normalizedSig + pad, 'base64');
-
-    const verifier = crypto.createVerify('RSA-SHA256');
-    verifier.update(`${headerB64}.${payloadB64}`);
-    verifier.end();
-    if (!verifier.verify(certPem, sigBuf)) {
-      throw new Error('Firebase token signature verification failed.');
-    }
-
-    const nowSec = Math.floor(Date.now() / 1000);
-    const expectedIss = `https://securetoken.google.com/${FIREBASE_PROJECT_ID}`;
-    if (payload?.aud !== FIREBASE_PROJECT_ID) {
-      throw new Error('Firebase token project mismatch.');
-    }
-    if (payload?.iss !== expectedIss) {
-      throw new Error('Firebase token issuer mismatch.');
-    }
-    if (!payload?.sub || typeof payload.sub !== 'string') {
-      throw new Error('Firebase token subject missing.');
-    }
-    if (Number(payload?.exp || 0) <= nowSec) {
-      throw new Error('Firebase session token expired. Please verify again.');
-    }
-    if (Number(payload?.iat || 0) > nowSec + 300) {
-      throw new Error('Firebase token issued-at time is invalid.');
-    }
-
-    return {
-      uid: String(payload.sub),
-      phone: payload.phone_number ? normalizePhoneDigits(String(payload.phone_number)) : '',
-      phoneE164: payload.phone_number ? String(payload.phone_number) : '',
-      email: payload.email ? String(payload.email).trim().toLowerCase() : '',
-      emailVerified: Boolean(payload.email_verified),
-      signInProvider: String(payload?.firebase?.sign_in_provider || ''),
-    };
-  }
-
-  app.post('/api/auth/firebase/check-phone', (req, res) => {
-    const cleanPhone = normalizePhoneDigits(String(req.body?.phone || ''));
-    if (cleanPhone.length < 10) {
-      return res.status(400).json({ error: 'Please enter a valid 10-digit mobile number.' });
-    }
-    const role = req.body?.role === 'seller' ? 'seller' : 'customer';
-    const existing = findUserByRoleAndIdentifier(role, cleanPhone);
-    if (role === 'seller' && !existing) {
-      const custMatch = findUserByRoleAndIdentifier('customer', cleanPhone);
-      return res.status(403).json({
-        exists: false,
-        error: custMatch
-          ? 'This account is registered as a customer and cannot access the Seller Portal.'
-          : 'No authorized seller account found for this mobile number.',
-      });
-    }
-    res.json({ exists: Boolean(existing), isNewUser: !existing, phone: cleanPhone });
-  });
-
-  app.post('/api/auth/firebase/login', async (req, res) => {
-    try {
-      const { idToken, role = 'customer' } = req.body || {};
-      if (role !== 'customer' && role !== 'seller') {
-        return res.status(400).json({ error: 'Invalid account role.' });
-      }
-      const claims = await verifyFirebaseIdToken(idToken);
-
-      if (role === 'seller') {
-        let sellerUser =
-          (claims.email ? findUserByRoleAndIdentifier('seller', claims.email) : null) ||
-          (claims.phone ? findUserByRoleAndIdentifier('seller', claims.phone) : null) ||
-          store.users.find((u: any) => u.role === 'seller' && u.firebaseUid === claims.uid);
-
-        if (!sellerUser) {
-          const custMatch =
-            (claims.email ? findUserByRoleAndIdentifier('customer', claims.email) : null) ||
-            (claims.phone ? findUserByRoleAndIdentifier('customer', claims.phone) : null);
-          return res.status(403).json({
-            error: custMatch
-              ? 'This account is registered as a customer and cannot access the Seller Portal.'
-              : 'No authorized seller account found for this Firebase account.',
-          });
-        }
-        if (!sellerUser.firebaseUid) {
-          sellerUser.firebaseUid = claims.uid;
-          saveStore(store);
-        }
-        const token = signSessionToken(sellerUser);
-        setSessionCookie(res, 'seller', token);
-        return res.json({ authenticated: true, verified: true, user: sellerUser, token });
-      }
-
-      const user =
-        store.users.find((u: any) => u.role === 'customer' && u.firebaseUid === claims.uid) ||
-        (claims.phone ? findUserByRoleAndIdentifier('customer', claims.phone) : null) ||
-        (claims.email ? findUserByRoleAndIdentifier('customer', claims.email) : null);
-
-      if (!user) {
-        return res.json({
-          authenticated: false,
-          verified: false,
-          isNewUser: true,
-          phone: claims.phone,
-          email: claims.email,
-          message: 'No SHINE account found yet. Please complete registration.',
-        });
-      }
-
-      let dirty = false;
-      if (!user.firebaseUid) {
-        user.firebaseUid = claims.uid;
-        dirty = true;
-      }
-      if (claims.phone && !user.phone) {
-        user.phone = claims.phone;
-        dirty = true;
-      }
-      if (claims.email && !user.email) {
-        user.email = claims.email;
-        dirty = true;
-      }
-      if (dirty) saveStore(store);
-
-      const token = signSessionToken(user);
-      setSessionCookie(res, 'customer', token);
-      res.json({ authenticated: true, verified: true, user, token });
-    } catch (err) {
-      res.status(401).json({ error: getErrMessage(err, 'Firebase verification failed.') });
-    }
-  });
-
-  app.post('/api/auth/firebase/register', async (req, res) => {
-    try {
-      const rawName = String(req.body?.name || '').trim().replace(/\s+/g, ' ').slice(0, 100);
-      const email = String(req.body?.email || '').trim().toLowerCase();
-      const phone = normalizePhoneDigits(String(req.body?.phone || ''));
-      const { phoneIdToken, emailVerificationToken } = req.body || {};
-
-      if (rawName.length < 2) {
-        return res.status(400).json({ error: 'Please enter your full name.' });
-      }
-      if (!isValidEmail(email)) {
-        return res.status(400).json({ error: 'Please enter a valid email address.' });
-      }
-      if (phone.length < 10) {
-        return res.status(400).json({ error: 'Please enter a valid 10-digit mobile number.' });
-      }
-      if (!verifyRegistrationToken(emailVerificationToken, 'email', email)) {
-        return res.status(400).json({ error: 'Please verify your email address with OTP first.' });
-      }
-
-      const phoneClaims = await verifyFirebaseIdToken(phoneIdToken);
-      if (!phoneClaims.phone || phoneClaims.phone !== phone) {
-        return res.status(400).json({ error: 'Firebase verified mobile number does not match the entered number.' });
-      }
-
-      if (findUserByRoleAndIdentifier('customer', phone)) {
-        return res.status(409).json({ error: 'An account with this mobile number already exists. Please sign in.' });
-      }
-      if (findUserByRoleAndIdentifier('customer', email)) {
-        return res.status(409).json({ error: 'An account with this email already exists. Please sign in.' });
-      }
-
-      const parts = rawName.split(' ');
-      const firstName = parts[0] || rawName;
-      const lastName = parts.slice(1).join(' ');
-
-      const newUser = {
-        id: `user-customer-${Date.now()}-${crypto.randomBytes(2).toString('hex')}`,
-        role: 'customer',
-        firebaseUid: phoneClaims.uid,
-        phone,
-        email,
-        firstName,
-        lastName,
-        screenName: firstName,
-        gender: 'Female',
-        dob: '',
-        walletBalance: 250,
-        emailVerified: true,
-        phoneVerified: true,
-        createdAt: new Date().toISOString(),
-      };
-      store.users.push(newUser);
-      saveStore(store);
-
-      const token = signSessionToken(newUser);
-      setSessionCookie(res, 'customer', token);
-      res.status(201).json({ created: true, user: newUser, token });
-    } catch (err) {
-      res.status(401).json({ error: getErrMessage(err, 'Could not verify Firebase phone authentication.') });
-    }
+    res.status(201).json({ created: true, user: sanitizeUser(newUser), token });
   });
 
   app.get('/api/auth/session', (req, res) => {
@@ -2039,7 +1620,11 @@ async function startServer() {
       bearerUser?.role === 'seller'
         ? bearerUser
         : resolveUserFromToken(cookies[SELLER_COOKIE]);
-    res.json({ user: customer || seller || null, customer: customer || null, seller: seller || null });
+    res.json({
+      user: sanitizeUser(customer || seller),
+      customer: sanitizeUser(customer),
+      seller: sanitizeUser(seller),
+    });
   });
 
   app.post('/api/auth/logout', (req, res) => {
@@ -2055,7 +1640,7 @@ async function startServer() {
     }
     const user = store.users.find((u: any) => u.id === req.params.userId);
     if (!user) return res.status(404).json({ error: 'User not found' });
-    res.json({ user });
+    res.json({ user: sanitizeUser(user) });
   });
 
   app.patch('/api/profile/:userId', requireAuth(), (req, res) => {
@@ -2065,12 +1650,26 @@ async function startServer() {
     }
     const user = store.users.find((u: any) => u.id === req.params.userId);
     if (!user) return res.status(404).json({ error: 'User not found' });
-    const allowed = ['firstName', 'lastName', 'screenName', 'email', 'phone', 'gender', 'dob', 'storeName'];
+    if (req.body.email !== undefined) {
+      const nextEmail = String(req.body.email || '').trim().toLowerCase();
+      if (!isValidEmail(nextEmail)) {
+        return res.status(400).json({ error: 'Please enter a valid email address.' });
+      }
+      const conflict = store.users.find(
+        (u: any) => String(u.id) !== String(user.id) && u.email && String(u.email).toLowerCase() === nextEmail
+      );
+      if (conflict) {
+        return res.status(409).json({ error: 'Another account already uses this email address.' });
+      }
+      user.email = nextEmail;
+    }
+    const allowed = ['firstName', 'lastName', 'screenName', 'phone', 'gender', 'dob'];
+    if (authUser.role === 'seller') allowed.push('storeName');
     for (const k of allowed) {
       if (req.body[k] !== undefined) user[k] = req.body[k];
     }
     saveStore(store);
-    res.json({ user });
+    res.json({ user: sanitizeUser(user) });
   });
 
   // ── Addresses ────────────────────────────────────────────────────────────

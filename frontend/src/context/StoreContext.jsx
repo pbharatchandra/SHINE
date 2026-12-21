@@ -1,6 +1,5 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
 import { api, clearAuthToken } from '../utils/api.js';
-import { signOutFirebase } from '../utils/firebase.js';
 import { playChime } from '../utils/sound.js';
 import { getColorVariant } from '../utils/variants.js';
 
@@ -567,7 +566,6 @@ export function StoreProvider({ children }) {
   const signOutCustomer = useCallback(() => {
     // Keep the customer's saved DB cart & wishlist intact for their next login; clear only local state & server session
     api.logout('customer').catch(() => {});
-    signOutFirebase().catch(() => {});
     clearAuthToken('customer');
     cartLoadedUserRef.current = null;
     loadedWishlistUserRef.current = null;
@@ -600,7 +598,7 @@ export function StoreProvider({ children }) {
     if (!customer) {
       setPendingCheckoutAfterLogin(true);
       navigateTo('customer-login');
-      notify('Please sign in with OTP to complete checkout.', 'info');
+      notify('Please sign in to complete checkout.', 'info');
       return;
     }
     navigateTo('checkout');

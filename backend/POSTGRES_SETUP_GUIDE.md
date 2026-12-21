@@ -37,9 +37,6 @@ DJANGO_DEBUG=True
 DJANGO_ALLOWED_HOSTS=localhost,127.0.0.1
 FRONTEND_URL=http://localhost:3000
 
-# Required so Django verifies Firebase Phone OTP / Seller Email tokens
-FIREBASE_WEB_API_KEY=your-firebase-web-api-key
-
 # Optional (Payments & Media)
 RAZORPAY_KEY_ID=
 RAZORPAY_KEY_SECRET=
@@ -72,7 +69,13 @@ python manage.py migrate
 python manage.py createsuperuser
 ```
 
-No seed data is required — your PostgreSQL tables start completely empty so you can add categories, brands, products, coupons, and sellers manually via **Django Admin** (`http://127.0.0.1:8000/admin/`), the **Seller Portal**, or your terminal (`python manage.py shell`).
+No seed data is required — your PostgreSQL tables start completely empty so you can add categories, brands, products, coupons, customers, and sellers manually via **Django Admin** (`http://127.0.0.1:8000/admin/`), the **Seller Portal**, or your terminal (`python manage.py shell`).
+
+To create a **Seller account** with email & password:
+1. Open Django Admin (`http://127.0.0.1:8000/admin/`) and sign in with your superuser.
+2. Go to **Customer profiles** → **Add customer profile**.
+3. Enter the seller's **Email**, set **Role** to **Seller**, enter **Password** + **Confirm password** (min 8 characters), and optionally fill in **Store name**.
+4. Save and sign in on the storefront's **Seller Login** page.
 
 ## Step 4: Start Django (Terminal 1)
 

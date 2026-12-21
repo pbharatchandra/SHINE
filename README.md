@@ -19,7 +19,7 @@ cd backend
 python -m venv venv
 source venv/bin/activate  # On Windows: venv\Scripts\activate
 pip install -r requirements.txt
-cp .env.example .env      # Fill in DB_*, FIREBASE_WEB_API_KEY, Razorpay, and Gemini keys
+cp .env.example .env      # Fill in DB_*, Razorpay, and Gemini keys
 python manage.py makemigrations store
 python manage.py migrate
 python manage.py createsuperuser
@@ -52,7 +52,7 @@ You can import `render.yaml` as a Render Blueprint, or create three services man
    - **Root Directory:** `backend`
    - **Build Command:** `./build.sh`
    - **Start Command:** `gunicorn shine_backend.wsgi:application`
-   - **Environment Variables:** `DATABASE_URL`, `DJANGO_SECRET_KEY`, `DJANGO_DEBUG=False`, `FRONTEND_URL` (your deployed frontend URL), `FIREBASE_WEB_API_KEY`, `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `GEMINI_API_KEY`.
+   - **Environment Variables:** `DATABASE_URL`, `DJANGO_SECRET_KEY`, `DJANGO_DEBUG=False`, `FRONTEND_URL` (your deployed frontend URL), `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `GEMINI_API_KEY`.
 3. **Static Site (`shine-frontend`)**
    - **Root Directory:** `frontend`
    - **Build Command:** `npm install && npm run build`
@@ -62,5 +62,6 @@ You can import `render.yaml` as a Render Blueprint, or create three services man
 
 ## Authentication
 
-- **Customer Phone Login & Registration:** Firebase Phone OTP (6-digit code; supports test phone numbers configured in Firebase Console).
-- **Seller Login:** Firebase Phone OTP or Email/Password for an existing seller `CustomerProfile` (`role="seller"`) in PostgreSQL.
+- **Managed by Django + PostgreSQL (no Firebase, no mobile OTP).**
+- **Customer Registration & Login:** Email + password via `/api/auth/register/` and `/api/auth/login/` (passwords hashed with Django's built-in salted password hashers). Mobile number is an optional delivery field only.
+- **Seller Accounts:** Created and managed directly in **Django Admin** (`/admin/` → **Customer profiles** → **Add**, choose **Role = Seller**, and set a password). Seller login uses email + password at `/api/auth/login/` with `role: "seller"`.

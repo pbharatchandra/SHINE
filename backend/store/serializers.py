@@ -5,7 +5,7 @@ from .models import CustomerProfile, Address, Category, Brand, Product, Coupon, 
 class CustomerProfileSerializer(serializers.ModelSerializer):
     class Meta:
         model = CustomerProfile
-        fields = "__all__"
+        exclude = ("password",)
 
 
 class AddressSerializer(serializers.ModelSerializer):
