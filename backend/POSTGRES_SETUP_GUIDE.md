@@ -53,7 +53,7 @@ cd backend
 python3 -m venv venv
 source venv/bin/activate
 pip install -r requirements.txt
-python manage.py makemigrations store
+python manage.py makemigrations
 python manage.py migrate
 python manage.py createsuperuser
 ```
@@ -64,7 +64,7 @@ cd backend
 python -m venv venv
 .\venv\Scripts\Activate.ps1
 pip install -r requirements.txt
-python manage.py makemigrations store
+python manage.py makemigrations
 python manage.py migrate
 python manage.py createsuperuser
 ```

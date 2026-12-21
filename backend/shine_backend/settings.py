@@ -27,7 +27,14 @@ INSTALLED_APPS = [
     "django.contrib.staticfiles",
     "corsheaders",
     "rest_framework",
-    "store",
+    "accounts",
+    "products",
+    "cart",
+    "wishlist",
+    "orders",
+    "reviews",
+    "seller",
+    "assistant",
 ]
 
 MIDDLEWARE = [

@@ -883,7 +883,7 @@ pip install -r requirements.txt
 cp .env.example .env   # add DB_NAME, DB_USER, DB_PASSWORD, RAZORPAY_KEY_ID/SECRET
 
 # 3. Migrate empty schema, create Django Admin superuser, run!
-python manage.py makemigrations store
+python manage.py makemigrations
 python manage.py migrate
 python manage.py createsuperuser
 python manage.py runserver 8000`}
