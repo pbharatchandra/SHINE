@@ -3,6 +3,7 @@ import { api, clearAuthToken } from '../utils/api.js';
 import { playChime } from '../utils/sound.js';
 import { getColorVariant } from '../utils/variants.js';
 import { parseLocation, syncBrowserUrl } from '../utils/router.js';
+import { DEFAULT_CATEGORIES, mergeCategoriesWithDefaults } from '../data/defaultCategories.js';
 
 const StoreContext = createContext(null);
 
@@ -64,7 +65,7 @@ export function StoreProvider({ children }) {
 
   // Catalog & meta
   const [meta, setMeta] = useState({ heroSlides: [], razorpayMode: 'simulated_test', razorpayKeyId: null });
-  const [categories, setCategories] = useState([]);
+  const [categories, setCategories] = useState(DEFAULT_CATEGORIES);
   const [products, setProducts] = useState([]);
   const [brands, setBrands] = useState([]);
   const [coupons, setCoupons] = useState([]);
@@ -354,7 +355,7 @@ export function StoreProvider({ children }) {
           return Array.from(map.values()).sort((a, b) => a.localeCompare(b, 'en', { sensitivity: 'base' }));
         })();
         setMeta(metaRes);
-        setCategories(catRes.categories || []);
+        setCategories(mergeCategoriesWithDefaults(catRes.categories || []));
         setProducts(loadedProducts);
         setBrands(derivedBrands);
         setCoupons(coupRes.coupons || []);

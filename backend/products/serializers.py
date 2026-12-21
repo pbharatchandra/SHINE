@@ -35,7 +35,7 @@ def serialize_category(cat: Category):
     return {
         "id": str(cat.id),
         "name": cat.name,
-        "slug": cat.slug,
+        "slug": cat.name or cat.slug,
         "image": cat.image_url,
         "imageUrl": cat.image_url,
         "groups": [],
