@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { X, Send, Headphones, ArrowUpRight } from 'lucide-react';
+import { X, Send, MessageCircleQuestion, ArrowUpRight } from 'lucide-react';
 import { useStore } from '../context/StoreContext.jsx';
 import { api } from '../utils/api.js';
 import { getPriceRange } from '../utils/variants.js';
@@ -75,9 +75,9 @@ export default function ChatbotDrawer() {
         {/* Header */}
         <div className="px-4 py-3.5 border-b border-neutral-200 flex items-center justify-between bg-neutral-950 text-white">
           <div className="flex items-center gap-2.5">
-            <Headphones className="w-4 h-4" />
+            <MessageCircleQuestion className="w-4 h-4 text-orange-400" />
             <div>
-              <h3 className="font-display text-xs font-bold tracking-wide">SHINE Style Assistant</h3>
+              <h3 className="font-display text-xs font-bold tracking-wide">Need Help? · SHINE Assistant</h3>
               <p className="text-[10px] text-neutral-300">Sizing, outfits, coupons &amp; refunds</p>
             </div>
           </div>

@@ -14,6 +14,7 @@ import RegisterPage from './components/RegisterPage.jsx';
 import PersonalCenter from './components/PersonalCenter.jsx';
 import SellerPortal from './components/SellerPortal.jsx';
 import ChatbotDrawer from './components/ChatbotDrawer.jsx';
+import NeedHelpButton from './components/NeedHelpButton.jsx';
 import Footer from './components/Footer.jsx';
 import ToastContainer from './components/ToastContainer.jsx';
 import GlitterCursorOverlay from './components/GlitterCursorOverlay.jsx';
@@ -65,6 +66,7 @@ function ShineShell() {
       {view !== 'seller' && view !== 'categories' && <Footer />}
       <CartDrawer />
       <ChatbotDrawer />
+      <NeedHelpButton />
       <ToastContainer />
       <GlitterCursorOverlay />
       <GuidedTour />

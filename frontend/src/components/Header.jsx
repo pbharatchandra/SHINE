@@ -6,7 +6,6 @@ import {
   User,
   ShoppingCart,
   Heart,
-  Headphones,
   ChevronDown,
   ChevronRight,
   X,
@@ -28,7 +27,6 @@ export default function Header() {
     seller,
     soundMuted,
     setCartOpen,
-    setChatOpen,
     navigateTo,
     openCategory,
     openSearch,
@@ -387,16 +385,6 @@ export default function Header() {
             <span className="text-xs font-semibold tabular-nums">
               {wishlistIds.length > 5 ? '5+' : wishlistIds.length}
             </span>
-          </button>
-
-          <button
-            onClick={() => setChatOpen(true)}
-            data-tour="chat-btn"
-            className="p-1.5 text-neutral-800 hover:text-neutral-950 transition-colors"
-            title="SHINE Style Assistant"
-            aria-label="Open style assistant chat"
-          >
-            <Headphones className="w-5 h-5 stroke-[1.7]" />
           </button>
         </div>
       </div>
