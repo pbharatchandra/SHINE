@@ -1,5 +1,6 @@
 import React from 'react';
 import { StoreProvider, useStore } from './context/StoreContext.jsx';
+import ErrorBoundary from './components/ErrorBoundary.jsx';
 import LoadingOverlay from './components/LoadingOverlay.jsx';
 import Header from './components/Header.jsx';
 import HeroSection from './components/HeroSection.jsx';
@@ -74,8 +75,10 @@ function ShineShell() {
 
 export default function App() {
   return (
-    <StoreProvider>
-      <ShineShell />
-    </StoreProvider>
+    <ErrorBoundary>
+      <StoreProvider>
+        <ShineShell />
+      </StoreProvider>
+    </ErrorBoundary>
   );
 }

@@ -52,7 +52,7 @@ def login_view(request):
 
     token = sign_session_token(user)
     res = Response({"authenticated": True, "user": serialize_user(user), "token": token})
-    return set_session_cookie(res, user.role, token)
+    return set_session_cookie(res, user.role, token, request=request)
 
 
 @api_view(["POST"])
@@ -101,7 +101,7 @@ def register_view(request):
 
     token = sign_session_token(user)
     res = Response({"created": True, "user": serialize_user(user), "token": token}, status=status.HTTP_201_CREATED)
-    return set_session_cookie(res, "customer", token)
+    return set_session_cookie(res, "customer", token, request=request)
 
 
 @api_view(["GET"])
@@ -133,12 +133,13 @@ def auth_session_view(request):
 def auth_logout_view(request):
     role = request.data.get("role")
     res = Response({"loggedOut": True})
-    return clear_session_cookies(res, role if role in ("customer", "seller") else None)
+    return clear_session_cookies(res, role if role in ("customer", "seller") else None, request=request)
 
 
 @api_view(["GET", "PATCH"])
 def profile_view(request, user_id):
-    auth_user, err = require_auth(request)
+    role_hint = str(request.META.get("HTTP_X_AUTH_ROLE") or request.GET.get("role") or "").strip().lower() or None
+    auth_user, err = require_auth(request, prefer_role=role_hint if role_hint in ("customer", "seller") else None)
     if err:
         return err
     if request.method == "PATCH":

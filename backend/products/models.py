@@ -58,11 +58,19 @@ class Product(models.Model):
     updated_at = models.DateTimeField(auto_now=True)
 
     def save(self, *args, **kwargs):
+        from decimal import Decimal, InvalidOperation
+
+        def _to_dec(val, fallback):
+            try:
+                return Decimal(str(val))
+            except (InvalidOperation, TypeError, ValueError):
+                return Decimal(str(fallback))
+
         if isinstance(self.color_variants, list) and len(self.color_variants) > 0:
             default_var = next((v for v in self.color_variants if v.get("isDefault")), self.color_variants[0])
-            self.price = default_var.get("price", self.price)
-            self.mrp = max(self.price, default_var.get("mrp", self.mrp or self.price))
-            self.stock_count = sum(max(0, int(v.get("stockCount", 0))) for v in self.color_variants)
+            self.price = _to_dec(default_var.get("price"), self.price or 0)
+            self.mrp = max(self.price, _to_dec(default_var.get("mrp"), self.mrp or self.price))
+            self.stock_count = sum(max(0, int(float(v.get("stockCount") or 0))) for v in self.color_variants)
             self.colors = [
                 str(v.get("name", "")).strip()
                 for v in self.color_variants
@@ -71,8 +79,12 @@ class Product(models.Model):
             self.selected_color_default = default_var.get("name", self.colors[0] if self.colors else "")
             if default_var.get("images"):
                 self.images = default_var["images"]
-        if self.mrp and self.price and self.mrp > self.price:
-            self.discount_percent = int(round(((self.mrp - self.price) / self.mrp) * 100))
+        price_dec = _to_dec(self.price, 0)
+        mrp_dec = _to_dec(self.mrp, price_dec)
+        if mrp_dec > price_dec and mrp_dec > 0:
+            self.discount_percent = int(round(((mrp_dec - price_dec) / mrp_dec) * 100))
+        else:
+            self.discount_percent = 0
         if self.brand:
             existing_brand = Brand.objects.filter(name__iexact=self.brand.strip()).first()
             if existing_brand:

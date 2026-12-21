@@ -43,12 +43,15 @@ async function request(url, options = {}, authRole = null) {
       : authRole === 'customer'
       ? authTokens.customer
       : authTokens.customer || authTokens.seller;
+  if (authRole && !headers['X-Auth-Role']) {
+    headers['X-Auth-Role'] = authRole;
+  }
   if (token && !headers.Authorization) {
     headers.Authorization = `Bearer ${token}`;
   }
 
   const res = await fetch(resolveApiUrl(url), {
-    credentials: 'same-origin',
+    credentials: API_BASE ? 'include' : 'same-origin',
     ...options,
     headers,
   });
@@ -168,6 +171,10 @@ export const api = {
     request(`/api/orders/${encodeURIComponent(orderId)}/cancel-refund/`, { method: 'POST' }, authRole),
 
   getSellerSummary: () => request('/api/seller/summary/', {}, 'seller'),
+  getSellerAnalytics: (days = 30) =>
+    request(`/api/seller/analytics/?days=${encodeURIComponent(days)}`, {}, 'seller'),
+  getSellerProductAnalytics: (productId) =>
+    request(`/api/seller/products/${encodeURIComponent(productId)}/analytics/`, {}, 'seller'),
   createSellerProduct: (payload) =>
     request('/api/seller/products/', { method: 'POST', body: JSON.stringify(payload) }, 'seller'),
   updateSellerProduct: (id, payload) =>

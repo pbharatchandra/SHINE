@@ -1,10 +1,10 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
   LayoutDashboard,
   Package,
   ShoppingBag,
   History,
-  Database,
+  BarChart3,
   Plus,
   Pencil,
   Trash2,
@@ -29,13 +29,14 @@ import {
   isCloudinaryUrl,
 } from '../utils/imageCompression.js';
 import SafeImage from './SafeImage.jsx';
+import SellerAnalytics from './SellerAnalytics.jsx';
+import ProductAnalyticsModal from './ProductAnalyticsModal.jsx';
 
 const TABS = [
-  { id: 'overview', label: 'Overview', icon: LayoutDashboard },
+  { id: 'overview', label: 'Analytics & Overview', icon: LayoutDashboard },
   { id: 'products', label: 'Products & Stock', icon: Package },
   { id: 'orders', label: 'Orders & Refunds', icon: ShoppingBag },
   { id: 'logs', label: 'Inventory Ledger', icon: History },
-  { id: 'django', label: 'Django & PostgreSQL Guide', icon: Database },
 ];
 
 const OTHER_BRAND_OPTION = '__OTHER__';
@@ -73,6 +74,12 @@ export default function SellerPortal() {
   const { seller, setSeller, products, brands, refreshProducts, refreshBrands, navigateTo, notify, soundMuted, setSoundMuted } = useStore();
   const [tab, setTab] = useState('overview');
   const [summary, setSummary] = useState(null);
+  const [analytics, setAnalytics] = useState(null);
+  const [analyticsDays, setAnalyticsDays] = useState(30);
+  const analyticsDaysRef = useRef(analyticsDays);
+  analyticsDaysRef.current = analyticsDays;
+  const [analyticsLoading, setAnalyticsLoading] = useState(false);
+  const [selectedAnalyticsProduct, setSelectedAnalyticsProduct] = useState(null);
   const [orders, setOrders] = useState([]);
   const [logs, setLogs] = useState([]);
   const [search, setSearch] = useState('');
@@ -88,16 +95,12 @@ export default function SellerPortal() {
   const [uploadingVariantId, setUploadingVariantId] = useState(null);
   const [uploadingPreview, setUploadingPreview] = useState(false);
 
-  const loadAll = useCallback(async () => {
+  const loadAnalytics = useCallback(async (daysOverride) => {
+    const targetDays = daysOverride || analyticsDaysRef.current;
+    setAnalyticsLoading(true);
     try {
-      const [s, o, l] = await Promise.all([
-        api.getSellerSummary(),
-        api.getSellerOrders(),
-        api.getInventoryLogs(),
-      ]);
-      setSummary(s);
-      setOrders(o.orders || []);
-      setLogs(l.logs || []);
+      const a = await api.getSellerAnalytics(targetDays);
+      setAnalytics(a);
     } catch (err) {
       if (err?.status === 401 || err?.status === 403) {
         clearAuthToken('seller');
@@ -107,6 +110,36 @@ export default function SellerPortal() {
         return;
       }
       console.error(err);
+    } finally {
+      setAnalyticsLoading(false);
+    }
+  }, [setSeller, navigateTo, notify]);
+
+  const loadAll = useCallback(async (daysOverride) => {
+    const targetDays = daysOverride || analyticsDaysRef.current;
+    setAnalyticsLoading(true);
+    try {
+      const [s, o, l, a] = await Promise.all([
+        api.getSellerSummary(),
+        api.getSellerOrders(),
+        api.getInventoryLogs(),
+        api.getSellerAnalytics(targetDays),
+      ]);
+      setSummary(s);
+      setOrders(o.orders || []);
+      setLogs(l.logs || []);
+      setAnalytics(a);
+    } catch (err) {
+      if (err?.status === 401 || err?.status === 403) {
+        clearAuthToken('seller');
+        setSeller(null);
+        notify('Seller session expired. Please sign in again.', 'error', 'error');
+        navigateTo('seller-login');
+        return;
+      }
+      console.error(err);
+    } finally {
+      setAnalyticsLoading(false);
     }
   }, [setSeller, navigateTo, notify]);
 
@@ -491,14 +524,15 @@ export default function SellerPortal() {
     }
   };
 
-  const filteredProducts = products.filter((p) => {
+  const filteredProducts = (products || []).filter((p) => {
+    if (!p) return false;
     const q = search.toLowerCase();
     return (
-      p.name.toLowerCase().includes(q) ||
-      p.sku.toLowerCase().includes(q) ||
-      p.category.toLowerCase().includes(q) ||
+      String(p.name || '').toLowerCase().includes(q) ||
+      String(p.sku || '').toLowerCase().includes(q) ||
+      String(p.category || '').toLowerCase().includes(q) ||
       String(p.brand || '').toLowerCase().includes(q) ||
-      (p.colors || []).some((c) => String(c).toLowerCase().includes(q))
+      (Array.isArray(p.colors) ? p.colors : []).some((c) => String(c).toLowerCase().includes(q))
     );
   });
 
@@ -578,78 +612,59 @@ export default function SellerPortal() {
 
           {/* Content */}
           <section className="space-y-6 min-w-0">
-            {/* KPI Strip */}
-            {summary && (
+            {/* KPI Strip (shown on management tabs; overview renders its full analytics KPI row) */}
+            {summary && tab !== 'overview' && (
               <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
                 <div className="bg-white border border-neutral-200 p-4">
                   <p className="text-[11px] text-neutral-500 font-medium">Net Revenue</p>
                   <p className="font-display text-2xl font-bold text-neutral-950 mt-1 tabular-nums">
-                    ₹{Number(summary.revenue).toLocaleString('en-IN')}
+                    ₹{Number(summary.revenue || 0).toLocaleString('en-IN')}
                   </p>
-                  <p className="text-[11px] text-neutral-400 mt-1 tabular-nums">{summary.totalOrders} total orders</p>
+                  <p className="text-[11px] text-neutral-400 mt-1 tabular-nums">{summary.totalOrders || 0} total orders</p>
                 </div>
                 <div className="bg-white border border-neutral-200 p-4">
                   <p className="text-[11px] text-neutral-500 font-medium">Active Orders</p>
                   <p className="font-display text-2xl font-bold text-neutral-950 mt-1 tabular-nums">
-                    {summary.activeOrdersCount}
+                    {summary.activeOrdersCount || 0}
                   </p>
                   <p className="text-[11px] text-neutral-400 mt-1">Awaiting fulfillment</p>
                 </div>
                 <div className="bg-white border border-neutral-200 p-4">
                   <p className="text-[11px] text-neutral-500 font-medium">Catalog &amp; Stock</p>
                   <p className="font-display text-2xl font-bold text-neutral-950 mt-1 tabular-nums">
-                    {summary.totalProducts}
+                    {summary.totalProducts || 0}
                   </p>
                   <p className="text-[11px] text-orange-600 font-medium mt-1 tabular-nums">
-                    {summary.lowStockCount} low stock · {summary.totalStockUnits} units · {summary.totalBrands ?? brandOptions.length} brands
+                    {summary.lowStockCount || 0} low stock · {summary.totalStockUnits || 0} units · {summary.totalBrands ?? brandOptions.length} brands
                   </p>
                 </div>
                 <div className="bg-white border border-neutral-200 p-4">
                   <p className="text-[11px] text-neutral-500 font-medium">Refunded Orders</p>
                   <p className="font-display text-2xl font-bold text-blue-700 mt-1 tabular-nums">
-                    {summary.refundedOrdersCount}
+                    {summary.refundedOrdersCount || 0}
                   </p>
                   <p className="text-[11px] text-neutral-400 mt-1 tabular-nums">
-                    ₹{Number(summary.refundedAmount).toLocaleString('en-IN')} refunded
+                    ₹{Number(summary.refundedAmount || 0).toLocaleString('en-IN')} refunded
                   </p>
                 </div>
               </div>
             )}
 
-            {/* OVERVIEW */}
+            {/* ANALYTICS & OVERVIEW */}
             {tab === 'overview' && (
-              <div className="bg-white border border-neutral-200 p-6 space-y-5">
-                <div className="flex items-center justify-between">
-                  <h2 className="font-display text-base font-bold">Recent Orders</h2>
-                  <button onClick={() => setTab('orders')} className="text-xs font-semibold text-neutral-700 hover:underline">
-                    Manage All
-                  </button>
-                </div>
-                <div className="overflow-x-auto">
-                  <table className="w-full text-xs text-left border-collapse">
-                    <thead>
-                      <tr className="border-b border-neutral-200 text-neutral-500">
-                        <th className="py-2 pr-4 font-semibold">Order ID</th>
-                        <th className="py-2 pr-4 font-semibold">Customer</th>
-                        <th className="py-2 pr-4 font-semibold">Total</th>
-                        <th className="py-2 pr-4 font-semibold">Payment</th>
-                        <th className="py-2 font-semibold">Status</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-neutral-100">
-                      {orders.slice(0, 6).map((o) => (
-                        <tr key={o.id}>
-                          <td className="py-3 pr-4 font-mono font-bold text-neutral-950">{o.id}</td>
-                          <td className="py-3 pr-4 text-neutral-700">{o.customerName}</td>
-                          <td className="py-3 pr-4 font-bold tabular-nums">₹{o.total.toLocaleString('en-IN')}</td>
-                          <td className="py-3 pr-4">{o.paymentStatus}</td>
-                          <td className="py-3 font-semibold">{o.orderStatus}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
+              <SellerAnalytics
+                analytics={analytics}
+                days={analyticsDays}
+                onChangeDays={(d) => {
+                  setAnalyticsDays(d);
+                  loadAnalytics(d);
+                }}
+                onRefresh={() => loadAll()}
+                loading={analyticsLoading}
+                orders={orders}
+                onManageOrders={() => setTab('orders')}
+                onSelectProduct={(p) => setSelectedAnalyticsProduct(p)}
+              />
             )}
 
             {/* PRODUCTS CRUD */}
@@ -685,7 +700,11 @@ export default function SellerPortal() {
                     </thead>
                     <tbody className="divide-y divide-neutral-100">
                       {filteredProducts.map((p) => (
-                        <tr key={p.id} className="hover:bg-neutral-50/70">
+                        <tr
+                          key={p.id}
+                          onClick={() => setSelectedAnalyticsProduct(p)}
+                          className="hover:bg-neutral-50/70 cursor-pointer"
+                        >
                           <td className="py-3 pr-4">
                             <div className="flex items-center gap-3 min-w-[200px]">
                               <div className="w-10 h-12 bg-neutral-100 overflow-hidden shrink-0">
@@ -698,7 +717,7 @@ export default function SellerPortal() {
                                 />
                               </div>
                               <div className="min-w-0">
-                                <p className="font-semibold text-neutral-950 truncate max-w-[230px]">{p.name}</p>
+                                <p className="font-semibold text-neutral-950 truncate max-w-[230px] hover:underline">{p.name}</p>
                                 <p className="text-[11px] text-neutral-400 font-mono">
                                   {p.brand ? `${p.brand} · ` : ''}{p.sku}
                                   {p.previewMediaUrl && (
@@ -716,11 +735,11 @@ export default function SellerPortal() {
                               const pr = getPriceRange(p);
                               return pr.hasRange
                                 ? `₹${pr.minPrice}–₹${pr.maxPrice}`
-                                : `₹${p.price}`;
+                                : `₹${Number(p.price || 0)}`;
                             })()}
                           </td>
-                          <td className={`py-3 pr-4 font-bold tabular-nums ${p.stockCount <= 12 ? 'text-orange-700' : 'text-emerald-700'}`}>
-                            {p.stockCount}
+                          <td className={`py-3 pr-4 font-bold tabular-nums ${Number(p.stockCount || 0) <= 12 ? 'text-orange-700' : 'text-emerald-700'}`}>
+                            {Number(p.stockCount || 0)}
                             {(p.colors?.length || 0) > 1 && (
                               <span className="block text-[10px] font-normal text-neutral-400">
                                 {p.colors.length} colors
@@ -728,10 +747,21 @@ export default function SellerPortal() {
                             )}
                           </td>
                           <td className="py-3 pr-4 text-neutral-600">{p.trending ? 'Yes' : 'No'}</td>
-                          <td className="py-3 text-right whitespace-nowrap">
+                          <td
+                            className="py-3 text-right whitespace-nowrap"
+                            onClick={(e) => e.stopPropagation()}
+                          >
+                            <button
+                              onClick={() => setSelectedAnalyticsProduct(p)}
+                              className="inline-flex items-center justify-center p-1.5 text-neutral-600 hover:text-orange-600"
+                              aria-label="View product analytics"
+                              title="View sales, likes & cart analytics"
+                            >
+                              <BarChart3 className="w-3.5 h-3.5" />
+                            </button>
                             <button
                               onClick={() => openEditModal(p)}
-                              className="inline-flex items-center justify-center p-1.5 text-neutral-600 hover:text-neutral-950"
+                              className="inline-flex items-center justify-center p-1.5 text-neutral-600 hover:text-neutral-950 ml-1"
                               aria-label="Edit product"
                             >
                               <Pencil className="w-3.5 h-3.5" />
@@ -775,11 +805,11 @@ export default function SellerPortal() {
                             <p className="text-[11px] text-neutral-500">{o.customerName}</p>
                           </td>
                           <td className="py-3 pr-4 text-neutral-700">
-                            {o.items
-                              .map((it) => `${it.qty}× ${it.name.slice(0, 20)}… (${it.color || 'Std'}, ${it.size || 'OS'})`)
+                            {(o.items || [])
+                              .map((it) => `${it.qty}× ${String(it.name || '').slice(0, 20)}… (${it.color || 'Std'}, ${it.size || 'OS'})`)
                               .join(', ')}
                           </td>
-                          <td className="py-3 pr-4 font-bold tabular-nums">₹{o.total.toLocaleString('en-IN')}</td>
+                          <td className="py-3 pr-4 font-bold tabular-nums">₹{Number(o.total || 0).toLocaleString('en-IN')}</td>
                           <td className="py-3 pr-4">
                             <span
                               className={`font-semibold ${
@@ -858,42 +888,6 @@ export default function SellerPortal() {
               </div>
             )}
 
-            {/* DJANGO + POSTGRESQL SETUP GUIDE */}
-            {tab === 'django' && (
-              <div className="bg-white border border-neutral-200 p-6 space-y-4 text-xs text-neutral-700 leading-relaxed">
-                <h2 className="font-display text-base font-bold text-neutral-950">
-                  Django REST Framework + PostgreSQL + Razorpay Backend
-                </h2>
-                <p>
-                  This repository includes a complete Python/Django backend under <code className="px-1.5 py-0.5 bg-neutral-100 font-mono">backend/</code> that
-                  mirrors every API endpoint powering this live preview — including the Brand registry (with case-insensitive duplicate blocking),
-                  per-color variant pricing/MRP/stock/images, verified-buyer product reviews, PostgreSQL configuration, Razorpay HMAC-SHA256 payment verification,
-                  atomic inventory decrement/restock on cancellation &amp; refund, and a customized Django Admin dashboard.
-                </p>
-                <pre className="p-4 bg-neutral-950 text-neutral-100 font-mono text-[11px] overflow-x-auto leading-relaxed">
-{`# 1. Create PostgreSQL database (via psql or pgAdmin)
-CREATE DATABASE shine_db;
-CREATE USER shine_user WITH PASSWORD 'your_password';
-GRANT ALL PRIVILEGES ON DATABASE shine_db TO shine_user;
-
-# 2. Setup Django backend
-cd backend
-python -m venv venv && source venv/bin/activate
-pip install -r requirements.txt
-cp .env.example .env   # add DB_NAME, DB_USER, DB_PASSWORD, RAZORPAY_KEY_ID/SECRET
-
-# 3. Migrate empty schema, create Django Admin superuser, run!
-python manage.py makemigrations
-python manage.py migrate
-python manage.py createsuperuser
-python manage.py runserver 8000`}
-                </pre>
-                <p className="text-neutral-500">
-                  Full step-by-step instructions (including pgAdmin steps &amp; Windows commands) are saved in{' '}
-                  <code className="font-mono text-neutral-900">backend/POSTGRES_SETUP_GUIDE.md</code>.
-                </p>
-              </div>
-            )}
           </section>
         </div>
       </div>
@@ -1376,6 +1370,17 @@ python manage.py runserver 8000`}
             </form>
           </div>
         </div>
+      )}
+      {/* Product Performance Analytics Modal */}
+      {selectedAnalyticsProduct && (
+        <ProductAnalyticsModal
+          product={selectedAnalyticsProduct}
+          onClose={() => setSelectedAnalyticsProduct(null)}
+          onEdit={(prod) => {
+            setSelectedAnalyticsProduct(null);
+            openEditModal(prod);
+          }}
+        />
       )}
     </div>
   );

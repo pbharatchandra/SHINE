@@ -81,13 +81,23 @@ def resolve_user_from_token(token):
     ).first()
 
 
+def _is_https_request(request) -> bool:
+    if request is None:
+        return not settings.DEBUG
+    forwarded = str(request.META.get("HTTP_X_FORWARDED_PROTO", "")).split(",")[0].strip().lower()
+    if forwarded:
+        return forwarded == "https"
+    return bool(request.is_secure())
+
+
 def get_authenticated_user(request, prefer_role=None):
     auth_header = str(request.META.get("HTTP_AUTHORIZATION", ""))
     if auth_header.lower().startswith("bearer "):
         return resolve_user_from_token(auth_header[7:].strip())
-    if prefer_role == "seller":
+    role_hint = prefer_role or str(request.META.get("HTTP_X_AUTH_ROLE") or request.GET.get("role") or "").strip().lower()
+    if role_hint == "seller":
         return resolve_user_from_token(request.COOKIES.get(SELLER_COOKIE))
-    if prefer_role == "customer":
+    if role_hint == "customer":
         return resolve_user_from_token(request.COOKIES.get(CUSTOMER_COOKIE))
     return (
         resolve_user_from_token(request.COOKIES.get(CUSTOMER_COOKIE))
@@ -95,21 +105,23 @@ def get_authenticated_user(request, prefer_role=None):
     )
 
 
-def set_session_cookie(response, role, token):
+def set_session_cookie(response, role, token, request=None):
     name = SELLER_COOKIE if role == "seller" else CUSTOMER_COOKIE
+    is_https = _is_https_request(request)
     response.set_cookie(
         name,
         token,
         max_age=SESSION_MAX_AGE_SEC,
         httponly=True,
-        secure=True,
-        samesite="None",
+        secure=is_https,
+        samesite="None" if is_https else "Lax",
         path="/",
     )
     return response
 
 
-def clear_session_cookies(response, role=None):
+def clear_session_cookies(response, role=None, request=None):
+    is_https = _is_https_request(request)
     names = (
         [SELLER_COOKIE]
         if role == "seller"
@@ -118,7 +130,7 @@ def clear_session_cookies(response, role=None):
         else [CUSTOMER_COOKIE, SELLER_COOKIE]
     )
     for name in names:
-        response.delete_cookie(name, path="/", samesite="None")
+        response.delete_cookie(name, path="/", samesite="None" if is_https else "Lax")
     return response
 
 

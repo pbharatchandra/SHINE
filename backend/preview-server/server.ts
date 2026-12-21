@@ -219,10 +219,15 @@ function getAuthenticatedUser(req: express.Request, preferRole?: 'customer' | 's
     return { user: null, viaCookie: false };
   }
   const cookies = parseCookies(req);
-  if (preferRole === 'seller') {
+  const roleHint =
+    preferRole ||
+    String(req.headers['x-auth-role'] || req.query?.role || '')
+      .trim()
+      .toLowerCase();
+  if (roleHint === 'seller') {
     return { user: resolveUserFromToken(cookies[SELLER_COOKIE]), viaCookie: true };
   }
-  if (preferRole === 'customer') {
+  if (roleHint === 'customer') {
     return { user: resolveUserFromToken(cookies[CUSTOMER_COOKIE]), viaCookie: true };
   }
   const cust = resolveUserFromToken(cookies[CUSTOMER_COOKIE]);
@@ -2178,6 +2183,330 @@ async function startServer() {
       totalReviews: (store.reviews || []).length,
       lowStockCount: lowStock.length,
       totalStockUnits: store.products.reduce((acc: number, p: any) => acc + Number(p.stockCount || 0), 0),
+    });
+  });
+
+  app.get('/api/seller/analytics', requireSeller, (req, res) => {
+    const rawDays = Number(req.query.days || 30);
+    const days = rawDays <= 7 ? 7 : rawDays >= 60 ? 90 : 30;
+    const now = new Date();
+    const daily: Record<string, { date: string; label: string; revenue: number; orders: number; units: number }> = {};
+    for (let i = days - 1; i >= 0; i--) {
+      const d = new Date(now);
+      d.setDate(now.getDate() - i);
+      const key = d.toISOString().slice(0, 10);
+      daily[key] = {
+        date: key,
+        label: d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short' }),
+        revenue: 0,
+        orders: 0,
+        units: 0,
+      };
+    }
+
+    const orders: any[] = store.orders || [];
+    const statusBreakdown: Record<string, number> = {
+      CONFIRMED: 0,
+      PROCESSING: 0,
+      SHIPPED: 0,
+      DELIVERED: 0,
+      CANCELLED: 0,
+    };
+    const productSales: Record<string, { units: number; revenue: number; orderIds: Set<string> }> = {};
+    let totalUnitsSold = 0;
+
+    for (const o of orders) {
+      const st = statusBreakdown[o.orderStatus] !== undefined ? o.orderStatus : 'CONFIRMED';
+      statusBreakdown[st] += 1;
+      if (o.orderStatus === 'CANCELLED') continue;
+      const items: any[] = Array.isArray(o.items) ? o.items : [];
+      const oUnits = items.reduce((a, it) => a + Number(it.qty || 0), 0);
+      totalUnitsSold += oUnits;
+      const oKey = o.createdAt ? String(o.createdAt).slice(0, 10) : '';
+      if (oKey && daily[oKey]) {
+        daily[oKey].revenue += Number(o.total || 0);
+        daily[oKey].orders += 1;
+        daily[oKey].units += oUnits;
+      }
+      for (const it of items) {
+        const pid = String(it.productId || '');
+        if (!pid) continue;
+        if (!productSales[pid]) productSales[pid] = { units: 0, revenue: 0, orderIds: new Set() };
+        const qty = Number(it.qty || 0);
+        productSales[pid].units += qty;
+        productSales[pid].revenue += Number(it.unitPrice || 0) * qty;
+        productSales[pid].orderIds.add(String(o.id));
+      }
+    }
+
+    const wishlistUsers: Record<string, Set<string>> = {};
+    const rawWishlists = store.wishlists && typeof store.wishlists === 'object' ? store.wishlists : {};
+    for (const [uid, pids] of Object.entries(rawWishlists)) {
+      if (!Array.isArray(pids)) continue;
+      for (const pid of pids) {
+        const k = String(pid);
+        if (!wishlistUsers[k]) wishlistUsers[k] = new Set();
+        wishlistUsers[k].add(uid);
+      }
+    }
+
+    const cartUsers: Record<string, Set<string>> = {};
+    const cartUnits: Record<string, number> = {};
+    const allCartUserIds = new Set<string>();
+    const rawCarts = store.carts && typeof store.carts === 'object' ? store.carts : {};
+    for (const [uid, items] of Object.entries(rawCarts)) {
+      if (!Array.isArray(items)) continue;
+      for (const it of items as any[]) {
+        const pid = String(it?.productId || '');
+        if (!pid) continue;
+        const qty = Math.max(1, Number(it?.qty || 1));
+        if (!cartUsers[pid]) cartUsers[pid] = new Set();
+        cartUsers[pid].add(uid);
+        cartUnits[pid] = (cartUnits[pid] || 0) + qty;
+        allCartUserIds.add(uid);
+      }
+    }
+
+    const catMap: Record<string, any> = {};
+    let totalLikes = 0;
+    let totalCartUnits = 0;
+    const productRows = (store.products || []).map((p: any) => {
+      const pid = String(p.id);
+      const s = productSales[pid] || { units: 0, revenue: 0, orderIds: new Set() };
+      const likes = wishlistUsers[pid]?.size || 0;
+      const cUsers = cartUsers[pid]?.size || 0;
+      const cUnits = cartUnits[pid] || 0;
+      totalLikes += likes;
+      totalCartUnits += cUnits;
+      const cat = p.category || 'Uncategorized';
+      if (!catMap[cat]) {
+        catMap[cat] = { category: cat, revenue: 0, units: 0, products: 0, likes: 0, inCartUnits: 0 };
+      }
+      catMap[cat].revenue += s.revenue;
+      catMap[cat].units += s.units;
+      catMap[cat].products += 1;
+      catMap[cat].likes += likes;
+      catMap[cat].inCartUnits += cUnits;
+      const firstImg = Array.isArray(p.images) && p.images[0] ? p.images[0] : null;
+      return {
+        id: pid,
+        sku: p.sku || '',
+        name: p.name || '',
+        brand: p.brand || '',
+        category: cat,
+        image: typeof firstImg === 'object' ? firstImg?.url || '' : String(firstImg || ''),
+        imageStyle: typeof firstImg === 'object' ? firstImg?.style || {} : {},
+        price: Number(p.price || 0),
+        mrp: Number(p.mrp || 0),
+        stockCount: Number(p.stockCount || 0),
+        rating: Number(p.rating || 0),
+        reviewsCount: Number(p.reviewsCount || 0),
+        trending: Boolean(p.trending),
+        unitsSold: s.units,
+        ordersCount: s.orderIds.size,
+        revenue: Math.round(s.revenue * 100) / 100,
+        likesCount: likes,
+        inCartUsers: cUsers,
+        inCartUnits: cUnits,
+        performanceScore: Math.round((s.units * 10 + likes * 3 + cUnits * 4 + s.revenue / 500) * 10) / 10,
+      };
+    });
+    productRows.sort(
+      (a: any, b: any) =>
+        b.revenue - a.revenue || b.unitsSold - a.unitsSold || b.likesCount - a.likesCount || b.inCartUnits - a.inCartUnits
+    );
+
+    const validOrders = orders.filter((o) => o.orderStatus !== 'CANCELLED');
+    const paidOrders = orders.filter((o) => o.paymentStatus === 'PAID');
+    const refundedOrders = orders.filter((o) => o.paymentStatus === 'REFUNDED');
+    const netRevenue = paidOrders.reduce((acc, o) => acc + Number(o.total || 0), 0);
+    const grossSales = validOrders.reduce((acc, o) => acc + Number(o.total || 0), 0);
+
+    res.json({
+      days,
+      summary: {
+        netRevenue: Math.round(netRevenue * 100) / 100,
+        grossSales: Math.round(grossSales * 100) / 100,
+        totalOrders: orders.length,
+        validOrdersCount: validOrders.length,
+        paidOrdersCount: paidOrders.length,
+        codOrdersCount: validOrders.filter((o) => o.paymentMethod === 'COD').length,
+        cancelledOrdersCount: orders.filter((o) => o.orderStatus === 'CANCELLED').length,
+        refundedOrdersCount: refundedOrders.length,
+        refundedAmount: Math.round(refundedOrders.reduce((acc, o) => acc + Number(o.total || 0), 0) * 100) / 100,
+        avgOrderValue: validOrders.length ? Math.round((grossSales / validOrders.length) * 100) / 100 : 0,
+        totalUnitsSold,
+        totalWishlistLikes: totalLikes,
+        totalCartUnits,
+        totalCartUsers: allCartUserIds.size,
+        totalProducts: (store.products || []).length,
+        lowStockCount: (store.products || []).filter((p: any) => Number(p.stockCount || 0) <= 12).length,
+        totalStockUnits: (store.products || []).reduce((acc: number, p: any) => acc + Number(p.stockCount || 0), 0),
+      },
+      salesSeries: Object.values(daily).map((d) => ({ ...d, revenue: Math.round(d.revenue * 100) / 100 })),
+      statusBreakdown,
+      categoryRevenue: Object.values(catMap)
+        .map((c: any) => ({ ...c, revenue: Math.round(c.revenue * 100) / 100 }))
+        .sort((a: any, b: any) => b.revenue - a.revenue || b.units - a.units || b.likes - a.likes),
+      products: productRows,
+    });
+  });
+
+  app.get('/api/seller/products/:id/analytics', requireSeller, (req, res) => {
+    const pid = String(req.params.id);
+    const product = (store.products || []).find((p: any) => String(p.id) === pid);
+    if (!product) {
+      return res.status(404).json({ error: 'Product not found.' });
+    }
+    const usersById: Record<string, any> = {};
+    for (const u of store.users || []) usersById[String(u.id)] = u;
+    const displayName = (u: any) =>
+      u ? `${u.firstName || ''} ${u.lastName || ''}`.trim() || u.screenName || (u.email || '').split('@')[0] || 'Customer' : 'Customer';
+
+    const now = new Date();
+    const daily: Record<string, { date: string; label: string; revenue: number; units: number }> = {};
+    for (let i = 13; i >= 0; i--) {
+      const d = new Date(now);
+      d.setDate(now.getDate() - i);
+      const key = d.toISOString().slice(0, 10);
+      daily[key] = {
+        date: key,
+        label: d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short' }),
+        revenue: 0,
+        units: 0,
+      };
+    }
+
+    let totalUnitsSold = 0;
+    let totalRevenue = 0;
+    const orderIds = new Set<string>();
+    const variantSales: Record<string, { unitsSold: number; revenue: number; inCartUnits: number }> = {};
+    const sizeStats: Record<string, { size: string; unitsSold: number; inCartUnits: number }> = {};
+    const recentBuyers: any[] = [];
+
+    const sortedOrders = [...(store.orders || [])].sort((a, b) =>
+      String(b.createdAt || '').localeCompare(String(a.createdAt || ''))
+    );
+    for (const o of sortedOrders) {
+      if (o.orderStatus === 'CANCELLED') continue;
+      for (const it of o.items || []) {
+        if (String(it.productId) !== pid) continue;
+        const qty = Number(it.qty || 0);
+        const amt = Number(it.unitPrice || 0) * qty;
+        totalUnitsSold += qty;
+        totalRevenue += amt;
+        orderIds.add(String(o.id));
+        const colorKey = String(it.color || 'Standard').trim();
+        const sizeKey = String(it.size || 'ONE SIZE').trim();
+        if (!variantSales[colorKey.toLowerCase()]) variantSales[colorKey.toLowerCase()] = { unitsSold: 0, revenue: 0, inCartUnits: 0 };
+        variantSales[colorKey.toLowerCase()].unitsSold += qty;
+        variantSales[colorKey.toLowerCase()].revenue += amt;
+        if (!sizeStats[sizeKey]) sizeStats[sizeKey] = { size: sizeKey, unitsSold: 0, inCartUnits: 0 };
+        sizeStats[sizeKey].unitsSold += qty;
+        const oKey = o.createdAt ? String(o.createdAt).slice(0, 10) : '';
+        if (oKey && daily[oKey]) {
+          daily[oKey].revenue += amt;
+          daily[oKey].units += qty;
+        }
+        if (recentBuyers.length < 20) {
+          recentBuyers.push({
+            orderId: o.id,
+            customerName: o.customerName || displayName(usersById[String(o.userId)]),
+            color: colorKey,
+            size: sizeKey,
+            qty,
+            amount: Math.round(amt * 100) / 100,
+            status: o.orderStatus,
+            paymentStatus: o.paymentStatus,
+            createdAt: o.createdAt || null,
+          });
+        }
+      }
+    }
+
+    const likedUsers: any[] = [];
+    for (const [uid, pids] of Object.entries(store.wishlists || {})) {
+      if (!Array.isArray(pids) || !pids.map(String).includes(pid)) continue;
+      const u = usersById[uid];
+      likedUsers.push({
+        userId: uid,
+        displayName: displayName(u),
+        email: u?.email || '',
+        addedAt: null,
+      });
+    }
+
+    const cartUsersList: any[] = [];
+    const cartUserIds = new Set<string>();
+    let inCartUnits = 0;
+    for (const [uid, items] of Object.entries(store.carts || {})) {
+      if (!Array.isArray(items)) continue;
+      for (const it of items as any[]) {
+        if (String(it?.productId) !== pid) continue;
+        const qty = Math.max(1, Number(it?.qty || 1));
+        inCartUnits += qty;
+        cartUserIds.add(uid);
+        const colorKey = String(it.color || 'Standard').trim();
+        const sizeKey = String(it.size || 'ONE SIZE').trim();
+        if (!variantSales[colorKey.toLowerCase()]) variantSales[colorKey.toLowerCase()] = { unitsSold: 0, revenue: 0, inCartUnits: 0 };
+        variantSales[colorKey.toLowerCase()].inCartUnits += qty;
+        if (!sizeStats[sizeKey]) sizeStats[sizeKey] = { size: sizeKey, unitsSold: 0, inCartUnits: 0 };
+        sizeStats[sizeKey].inCartUnits += qty;
+        const u = usersById[uid];
+        cartUsersList.push({
+          userId: uid,
+          displayName: displayName(u),
+          email: u?.email || '',
+          color: colorKey,
+          size: sizeKey,
+          qty,
+          updatedAt: null,
+        });
+      }
+    }
+
+    const rawVariants = Array.isArray(product.colorVariants) && product.colorVariants.length > 0
+      ? product.colorVariants
+      : (product.colors || ['Standard']).map((c: string) => ({
+          name: c,
+          price: product.price,
+          mrp: product.mrp,
+          stockCount: product.stockCount,
+        }));
+    const variantBreakdown = rawVariants.map((v: any) => {
+      const name = String(v.name || 'Standard').trim();
+      const s = variantSales[name.toLowerCase()] || { unitsSold: 0, revenue: 0, inCartUnits: 0 };
+      return {
+        color: name,
+        price: Number(v.price || product.price || 0),
+        mrp: Number(v.mrp || product.mrp || 0),
+        stockCount: Number(v.stockCount || 0),
+        unitsSold: s.unitsSold,
+        revenue: Math.round(s.revenue * 100) / 100,
+        inCartUnits: s.inCartUnits,
+      };
+    });
+
+    res.json({
+      product,
+      metrics: {
+        revenue: Math.round(totalRevenue * 100) / 100,
+        unitsSold: totalUnitsSold,
+        ordersCount: orderIds.size,
+        avgSellingPrice: totalUnitsSold ? Math.round((totalRevenue / totalUnitsSold) * 100) / 100 : Number(product.price || 0),
+        likesCount: likedUsers.length,
+        inCartUsers: cartUserIds.size,
+        inCartUnits,
+        stockCount: Number(product.stockCount || 0),
+        rating: Number(product.rating || 0),
+        reviewsCount: Number(product.reviewsCount || 0),
+      },
+      salesSeries: Object.values(daily).map((d) => ({ ...d, revenue: Math.round(d.revenue * 100) / 100 })),
+      variantBreakdown,
+      sizeBreakdown: Object.values(sizeStats).sort((a, b) => b.unitsSold - a.unitsSold || b.inCartUnits - a.inCartUnits),
+      recentBuyers,
+      likedUsers,
+      cartUsers: cartUsersList,
     });
   });
 

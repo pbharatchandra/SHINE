@@ -38,6 +38,7 @@ def serialize_category(cat: Category):
         "slug": cat.slug,
         "image": cat.image_url,
         "imageUrl": cat.image_url,
+        "groups": [],
     }
 
 

@@ -478,47 +478,65 @@ export default function Header() {
 
               {/* Right Thumbnail Groups */}
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 max-h-[360px] overflow-y-auto pr-2">
-                {activeMegaCat.groups.map((grp, idx) => (
-                  <div key={grp.title}>
-                    <h4 className={`text-xs font-bold tracking-wider uppercase mb-4 flex items-center gap-1.5 ${idx === 0 ? 'text-orange-600' : 'text-neutral-900'}`}>
-                      {idx === 0 && <LayoutGrid className="w-3.5 h-3.5" />}
-                      {grp.title}
-                    </h4>
-                    <div className="grid grid-cols-3 sm:grid-cols-4 gap-4">
-                      {grp.items.map((item) => (
-                        <button
-                          key={item.name}
-                          onClick={() => {
-                            setMegaOpen(false);
-                            if (item.name === 'View all') {
-                              openCategory(activeMegaCat.slug);
-                            } else {
-                              openSearch(item.query);
-                            }
-                          }}
-                          className="group flex flex-col items-center gap-2 text-center"
-                        >
-                          <div className="w-16 h-16 rounded-full overflow-hidden bg-neutral-100 flex items-center justify-center ring-1 ring-neutral-200/70 group-hover:ring-neutral-950 transition-all">
-                            {item.name === 'View all' ? (
-                              <LayoutGrid className="w-5 h-5 text-neutral-700" />
-                            ) : (
-                              <SafeImage
-                                src={item.image}
-                                alt={item.name}
-                                width={200}
-                                className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-                                style={item.imageStyle}
-                              />
-                            )}
-                          </div>
-                          <span className="text-[11px] font-medium text-neutral-700 group-hover:text-neutral-950 leading-tight">
-                            {item.name}
-                          </span>
-                        </button>
-                      ))}
+                {Array.isArray(activeMegaCat.groups) && activeMegaCat.groups.length > 0 ? (
+                  activeMegaCat.groups.map((grp, idx) => (
+                    <div key={grp.title || idx}>
+                      <h4 className={`text-xs font-bold tracking-wider uppercase mb-4 flex items-center gap-1.5 ${idx === 0 ? 'text-orange-600' : 'text-neutral-900'}`}>
+                        {idx === 0 && <LayoutGrid className="w-3.5 h-3.5" />}
+                        {grp.title}
+                      </h4>
+                      <div className="grid grid-cols-3 sm:grid-cols-4 gap-4">
+                        {(grp.items || []).map((item) => (
+                          <button
+                            key={item.name}
+                            onClick={() => {
+                              setMegaOpen(false);
+                              if (item.name === 'View all') {
+                                openCategory(activeMegaCat.slug);
+                              } else {
+                                openSearch(item.query);
+                              }
+                            }}
+                            className="group flex flex-col items-center gap-2 text-center"
+                          >
+                            <div className="w-16 h-16 rounded-full overflow-hidden bg-neutral-100 flex items-center justify-center ring-1 ring-neutral-200/70 group-hover:ring-neutral-950 transition-all">
+                              {item.name === 'View all' ? (
+                                <LayoutGrid className="w-5 h-5 text-neutral-700" />
+                              ) : (
+                                <SafeImage
+                                  src={item.image}
+                                  alt={item.name}
+                                  width={200}
+                                  className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                                  style={item.imageStyle}
+                                />
+                              )}
+                            </div>
+                            <span className="text-[11px] font-medium text-neutral-700 group-hover:text-neutral-950 leading-tight">
+                              {item.name}
+                            </span>
+                          </button>
+                        ))}
+                      </div>
                     </div>
+                  ))
+                ) : (
+                  <div className="col-span-full flex flex-col items-start justify-center py-8 gap-3">
+                    <p className="text-sm font-semibold text-neutral-950">{activeMegaCat.name}</p>
+                    <p className="text-xs text-neutral-500">Explore all available products in {activeMegaCat.name}.</p>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMegaOpen(false);
+                        openCategory(activeMegaCat.slug);
+                      }}
+                      className="inline-flex items-center gap-2 px-5 py-2 bg-neutral-950 text-white text-xs font-semibold hover:bg-neutral-800 transition-colors"
+                    >
+                      <LayoutGrid className="w-3.5 h-3.5" />
+                      Browse {activeMegaCat.name}
+                    </button>
                   </div>
-                ))}
+                )}
               </div>
             </div>
           </div>
