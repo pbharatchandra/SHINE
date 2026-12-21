@@ -1,6 +1,40 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { ShieldCheck, Instagram, Facebook } from 'lucide-react';
 import { useStore } from '../context/StoreContext.jsx';
+
+// Place your payment PNG files in: frontend/public/assets/payments/
+const PAYMENT_METHODS = [
+  { key: 'visa', label: 'VISA', src: '/assets/payments/visa.png' },
+  { key: 'mastercard', label: 'MasterCard', src: '/assets/payments/mastercard.png' },
+  { key: 'rupay', label: 'RuPay', src: '/assets/payments/rupay.png' },
+  { key: 'upi', label: 'UPI', src: '/assets/payments/upi.png' },
+  { key: 'netbanking', label: 'NetBanking', src: '/assets/payments/netbanking.png' },
+  { key: 'cod', label: 'COD', src: '/assets/payments/cod.png' },
+];
+
+function PaymentBadge({ method }) {
+  const [failed, setFailed] = useState(false);
+
+  return (
+    <div
+      className="h-8 min-w-[52px] px-2 border border-neutral-200 bg-neutral-50 rounded-[2px] flex items-center justify-center overflow-hidden"
+      title={method.label}
+    >
+      {failed ? (
+        <span className="text-[10px] font-bold tracking-wider text-neutral-500">
+          {method.label}
+        </span>
+      ) : (
+        <img
+          src={method.src}
+          alt={method.label}
+          onError={() => setFailed(true)}
+          className="h-5 w-auto max-w-[64px] object-contain"
+        />
+      )}
+    </div>
+  );
+}
 
 export default function Footer() {
   const { navigateTo, customer, seller, openCategory } = useStore();
@@ -92,11 +126,9 @@ export default function Footer() {
               <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0" />
               <span>100% Secure payments · Powered by Razorpay Test Mode</span>
             </div>
-            <div className="flex flex-wrap items-center gap-2 text-[10px] font-bold tracking-wider text-neutral-700">
-              {['VISA', 'MasterCard', 'RuPay', 'UPI', 'NetBanking', 'COD'].map((m) => (
-                <span key={m} className="px-2.5 py-1 border border-neutral-200 bg-neutral-50 rounded-[2px]">
-                  {m}
-                </span>
+            <div className="flex flex-wrap items-center gap-2">
+              {PAYMENT_METHODS.map((method) => (
+                <PaymentBadge key={method.key} method={method} />
               ))}
             </div>
           </div>
