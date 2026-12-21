@@ -35,15 +35,15 @@ function ShineShell() {
       case 'checkout':
         return <CheckoutView />;
       case 'customer-login':
-        return <AuthLogin role="customer" />;
+        return <AuthLogin key="customer-login" role="customer" />;
       case 'register':
         return <RegisterPage />;
       case 'seller-login':
-        return <AuthLogin role="seller" />;
+        return <AuthLogin key="seller-login" role="seller" />;
       case 'account':
         return <PersonalCenter />;
       case 'seller':
-        return seller?.role === 'seller' ? <SellerPortal /> : <AuthLogin role="seller" />;
+        return seller?.role === 'seller' ? <SellerPortal /> : <AuthLogin key="seller-login-gate" role="seller" />;
       case 'home':
       default:
         return (
