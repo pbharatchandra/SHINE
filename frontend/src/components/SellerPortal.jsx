@@ -74,7 +74,7 @@ const EMPTY_PROD = {
 };
 
 export default function SellerPortal() {
-  const { seller, setSeller, signOutSeller, sellerTab, setSellerTab, products, brands, refreshProducts, refreshBrands, navigateTo, notify, soundMuted, setSoundMuted } = useStore();
+  const { seller, setSeller, sessionReady, signOutSeller, sellerTab, setSellerTab, products, brands, refreshProducts, refreshBrands, navigateTo, notify, soundMuted, setSoundMuted } = useStore();
   const [signingOut, setSigningOut] = useState(false);
   const tab = sellerTab || 'overview';
   const setTab = setSellerTab;
@@ -149,9 +149,10 @@ export default function SellerPortal() {
   }, [setSeller, navigateTo, notify]);
 
   useEffect(() => {
+    if (!sessionReady) return;
     if (!seller || seller.role !== 'seller') {
       if (seller) setSeller(null);
-      navigateTo('seller-login');
+      navigateTo('seller-login', { replace: true });
       return;
     }
     let alive = true;
@@ -162,7 +163,7 @@ export default function SellerPortal() {
           clearAuthToken('seller');
           setSeller(null);
           notify('Access denied. Please sign in with an authorized seller account.', 'error', 'error');
-          navigateTo('seller-login');
+          navigateTo('seller-login', { replace: true });
           return;
         }
         loadAll();
@@ -173,10 +174,10 @@ export default function SellerPortal() {
         clearAuthToken('seller');
         setSeller(null);
         notify('Seller session expired. Please sign in again.', 'error', 'error');
-        navigateTo('seller-login');
+        navigateTo('seller-login', { replace: true });
       });
     return () => { alive = false; };
-  }, [seller?.id, seller?.role, loadAll, refreshBrands, setSeller, navigateTo, notify]);
+  }, [sessionReady, seller?.id, seller?.role, loadAll, refreshBrands, setSeller, navigateTo, notify]);
 
   if (!seller || seller.role !== 'seller') return null;
 

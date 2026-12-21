@@ -126,6 +126,7 @@ export default function PersonalCenter() {
   const {
     customer,
     setCustomer,
+    sessionReady,
     accountTab,
     setAccountTab,
     products,
@@ -160,8 +161,9 @@ export default function PersonalCenter() {
   const [mobileSortMode, setMobileSortMode] = useState('recommended');
 
   useEffect(() => {
+    if (!sessionReady) return;
     if (!customer) {
-      navigateTo('customer-login');
+      navigateTo('customer-login', { replace: true });
       return;
     }
     setProfileForm(customer);
@@ -169,7 +171,7 @@ export default function PersonalCenter() {
     api.getSavedCards(customer.id).then((r) => setSavedCards(r.cards || [])).catch(() => {});
     api.getOrders(customer.id).then((r) => setOrders(r.orders || [])).catch(() => {});
     refreshCoupons(customer.id);
-  }, [customer?.id, accountTab, refreshCoupons]);
+  }, [sessionReady, customer?.id, accountTab, refreshCoupons]);
 
   if (!customer) return null;
 

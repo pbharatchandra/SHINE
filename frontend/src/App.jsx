@@ -23,7 +23,7 @@ import MobileBottomNav from './components/MobileBottomNav.jsx';
 import MobileCategoriesView from './components/MobileCategoriesView.jsx';
 
 function ShineShell() {
-  const { view, seller } = useStore();
+  const { view, seller, sessionReady } = useStore();
 
   const renderMain = () => {
     switch (view) {
@@ -34,7 +34,7 @@ function ShineShell() {
       case 'product':
         return <ProductDetailView />;
       case 'checkout':
-        return <CheckoutView />;
+        return sessionReady ? <CheckoutView /> : null;
       case 'customer-login':
         return <AuthLogin key="customer-login" role="customer" />;
       case 'register':
@@ -42,8 +42,9 @@ function ShineShell() {
       case 'seller-login':
         return <AuthLogin key="seller-login" role="seller" />;
       case 'account':
-        return <PersonalCenter />;
+        return sessionReady ? <PersonalCenter /> : null;
       case 'seller':
+        if (!sessionReady) return null;
         return seller?.role === 'seller' ? <SellerPortal /> : <AuthLogin key="seller-login-gate" role="seller" />;
       case 'home':
       default:

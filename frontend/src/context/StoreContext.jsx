@@ -2,6 +2,7 @@ import React, { createContext, useContext, useState, useEffect, useCallback, use
 import { api, clearAuthToken } from '../utils/api.js';
 import { playChime } from '../utils/sound.js';
 import { getColorVariant } from '../utils/variants.js';
+import { parseLocation, syncBrowserUrl } from '../utils/router.js';
 
 const StoreContext = createContext(null);
 
@@ -43,12 +44,21 @@ export function StoreProvider({ children }) {
   const [booting, setBooting] = useState(true);
   const [routeLoading, setRouteLoading] = useState(false);
 
-  // Navigation view state (strict components architecture, no router dependency bloat)
-  const [view, setView] = useState('home'); // 'home' | 'catalog' | 'product' | 'checkout' | 'customer-login' | 'seller-login' | 'account' | 'seller'
-  const [accountTab, setAccountTab] = useState('profile');
-  const [sellerTab, setSellerTab] = useState('overview');
-  const [selectedProductId, setSelectedProductId] = useState(null);
-  const [catalogParams, setCatalogParams] = useState({ q: '', category: 'All', brand: '' });
+  // Navigation view state initialized from the browser URL for refresh & deep-link support.
+  const initialRoute = useRef(null);
+  if (initialRoute.current === null) {
+    initialRoute.current =
+      typeof window !== 'undefined'
+        ? parseLocation(window.location.pathname, window.location.search)
+        : { view: 'home' };
+  }
+  const [view, setView] = useState(initialRoute.current.view || 'home');
+  const [accountTab, setAccountTabState] = useState(initialRoute.current.accountTab || 'profile');
+  const [sellerTab, setSellerTabState] = useState(initialRoute.current.sellerTab || 'overview');
+  const [selectedProductId, setSelectedProductId] = useState(initialRoute.current.selectedProductId || null);
+  const [catalogParams, setCatalogParamsState] = useState(
+    initialRoute.current.catalogParams || { q: '', category: 'All', brand: '' }
+  );
   const [pendingCheckoutAfterLogin, setPendingCheckoutAfterLogin] = useState(false);
   const [pendingRegisterPhone, setPendingRegisterPhone] = useState('');
 
@@ -369,17 +379,77 @@ export function StoreProvider({ children }) {
     refreshCoupons(customer?.id);
   }, [customer?.id, refreshCoupons]);
 
+  const navStateRef = useRef({ view, accountTab, sellerTab, selectedProductId, catalogParams });
+  navStateRef.current = { view, accountTab, sellerTab, selectedProductId, catalogParams };
+
+  const setAccountTab = useCallback((nextTab) => {
+    setAccountTabState(nextTab);
+    if (navStateRef.current.view === 'account') {
+      syncBrowserUrl({ ...navStateRef.current, accountTab: nextTab });
+    }
+  }, []);
+
+  const setSellerTab = useCallback((nextTab) => {
+    setSellerTabState(nextTab);
+    if (navStateRef.current.view === 'seller') {
+      syncBrowserUrl({ ...navStateRef.current, sellerTab: nextTab });
+    }
+  }, []);
+
+  const setCatalogParams = useCallback((next) => {
+    setCatalogParamsState((prev) => {
+      const resolved = typeof next === 'function' ? next(prev) : next;
+      if (navStateRef.current.view === 'catalog') {
+        syncBrowserUrl({ ...navStateRef.current, catalogParams: resolved }, { replace: true });
+      }
+      return resolved;
+    });
+  }, []);
+
+  // Support browser Back / Forward buttons across all views, products, and tabs.
+  useEffect(() => {
+    if (typeof window === 'undefined') return undefined;
+    const onPopState = () => {
+      const parsed = parseLocation(window.location.pathname, window.location.search);
+      setRouteLoading(false);
+      setView(parsed.view || 'home');
+      if (parsed.accountTab) setAccountTabState(parsed.accountTab);
+      if (parsed.sellerTab) setSellerTabState(parsed.sellerTab);
+      if (parsed.selectedProductId !== undefined) setSelectedProductId(parsed.selectedProductId);
+      if (parsed.catalogParams) setCatalogParamsState(parsed.catalogParams);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
+
   const navigateTo = useCallback((nextView, opts = {}) => {
     setRouteLoading(false);
-    if (opts.catalogParams) setCatalogParams(opts.catalogParams);
+    const nextCatalogParams = opts.catalogParams || navStateRef.current.catalogParams;
+    const nextProductId = opts.productId !== undefined ? opts.productId : navStateRef.current.selectedProductId;
+    const nextAccountTab = opts.accountTab || navStateRef.current.accountTab;
+    const nextSellerTab = opts.sellerTab || navStateRef.current.sellerTab;
+
+    if (opts.catalogParams) setCatalogParamsState(opts.catalogParams);
     if (opts.productId) {
       setSelectedProductId(opts.productId);
       setRecentlyViewedIds((prev) => [opts.productId, ...prev.filter((id) => id !== opts.productId)].slice(0, 10));
     }
-    if (opts.accountTab) setAccountTab(opts.accountTab);
-    if (opts.sellerTab) setSellerTab(opts.sellerTab);
+    if (opts.accountTab) setAccountTabState(opts.accountTab);
+    if (opts.sellerTab) setSellerTabState(opts.sellerTab);
     if (opts.registerPhone !== undefined) setPendingRegisterPhone(opts.registerPhone);
     setView(nextView);
+
+    syncBrowserUrl(
+      {
+        view: nextView,
+        accountTab: nextAccountTab,
+        sellerTab: nextSellerTab,
+        selectedProductId: nextProductId,
+        catalogParams: nextCatalogParams,
+      },
+      { replace: Boolean(opts.replace) }
+    );
     if (typeof window !== 'undefined') window.scrollTo({ top: 0, behavior: 'smooth' });
   }, []);
 
@@ -719,6 +789,7 @@ export function StoreProvider({ children }) {
     setCustomer,
     seller,
     setSeller,
+    sessionReady,
     cart,
     cartCount,
     cartSubtotal,

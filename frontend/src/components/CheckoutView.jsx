@@ -20,6 +20,7 @@ export default function CheckoutView() {
     clearCart,
     validateCartStock,
     cartReady,
+    sessionReady,
     setCartOpen,
     cartStockIssues,
     refreshProducts,
@@ -47,9 +48,10 @@ export default function CheckoutView() {
   const [couponError, setCouponError] = useState('');
 
   useEffect(() => {
+    if (!sessionReady) return;
     setLastConfirmedOrder(null);
     if (!customer) {
-      navigateTo('customer-login');
+      navigateTo('customer-login', { replace: true });
       return;
     }
     refreshCoupons(customer.id);
@@ -64,7 +66,7 @@ export default function CheckoutView() {
         if (def) setSelectedAddrId(def.id);
       })
       .catch(() => {});
-  }, [customer?.id, cartReady, refreshCoupons]);
+  }, [sessionReady, customer?.id, cartReady, refreshCoupons]);
 
   const applyCouponCode = async (rawCode) => {
     const code = String(rawCode || '').trim().toUpperCase();
