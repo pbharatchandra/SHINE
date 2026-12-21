@@ -15,24 +15,22 @@ const PAYMENT_METHODS = [
 function PaymentBadge({ method }) {
   const [failed, setFailed] = useState(false);
 
+  if (failed) {
+    return (
+      <span className="text-[10px] font-bold tracking-wider text-neutral-500">
+        {method.label}
+      </span>
+    );
+  }
+
   return (
-    <div
-      className="h-8 min-w-[52px] px-2 border border-neutral-200 bg-neutral-50 rounded-[2px] flex items-center justify-center overflow-hidden"
+    <img
+      src={method.src}
+      alt={method.label}
       title={method.label}
-    >
-      {failed ? (
-        <span className="text-[10px] font-bold tracking-wider text-neutral-500">
-          {method.label}
-        </span>
-      ) : (
-        <img
-          src={method.src}
-          alt={method.label}
-          onError={() => setFailed(true)}
-          className="h-5 w-auto max-w-[64px] object-contain"
-        />
-      )}
-    </div>
+      onError={() => setFailed(true)}
+      className="h-6 w-auto max-w-[72px] object-contain"
+    />
   );
 }
 
