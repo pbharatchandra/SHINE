@@ -46,6 +46,7 @@ export function StoreProvider({ children }) {
   // Navigation view state (strict components architecture, no router dependency bloat)
   const [view, setView] = useState('home'); // 'home' | 'catalog' | 'product' | 'checkout' | 'customer-login' | 'seller-login' | 'account' | 'seller'
   const [accountTab, setAccountTab] = useState('profile');
+  const [sellerTab, setSellerTab] = useState('overview');
   const [selectedProductId, setSelectedProductId] = useState(null);
   const [catalogParams, setCatalogParams] = useState({ q: '', category: 'All', brand: '' });
   const [pendingCheckoutAfterLogin, setPendingCheckoutAfterLogin] = useState(false);
@@ -376,6 +377,7 @@ export function StoreProvider({ children }) {
       setRecentlyViewedIds((prev) => [opts.productId, ...prev.filter((id) => id !== opts.productId)].slice(0, 10));
     }
     if (opts.accountTab) setAccountTab(opts.accountTab);
+    if (opts.sellerTab) setSellerTab(opts.sellerTab);
     if (opts.registerPhone !== undefined) setPendingRegisterPhone(opts.registerPhone);
     setView(nextView);
     if (typeof window !== 'undefined') window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -699,6 +701,8 @@ export function StoreProvider({ children }) {
     view,
     accountTab,
     setAccountTab,
+    sellerTab,
+    setSellerTab,
     selectedProductId,
     catalogParams,
     setCatalogParams,

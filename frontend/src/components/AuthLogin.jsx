@@ -54,7 +54,7 @@ export default function AuthLogin({ role = 'customer' }) {
         setAuthToken(res.token, 'seller');
         setSeller(res.user);
         notify('Signed in to SHINE Seller Portal', 'success', 'otp');
-        navigateTo('seller');
+        navigateTo('seller', { sellerTab: 'overview' });
         if (!hasSeenTour('seller', res.user?.id)) {
           setTimeout(() => startTour('seller', res.user?.id), 450);
         }

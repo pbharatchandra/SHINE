@@ -9,6 +9,7 @@ export default function MobileBottomNav() {
     cartCount,
     cartOpen,
     customer,
+    seller,
     setCartOpen,
     navigateTo,
     openSearch,
@@ -74,7 +75,13 @@ export default function MobileBottomNav() {
       active: isMe,
       onClick: () => {
         setCartOpen(false);
-        navigateTo(customer ? 'account' : 'customer-login', { accountTab: 'hub' });
+        if (customer) {
+          navigateTo('account', { accountTab: 'hub' });
+        } else if (seller?.role === 'seller') {
+          navigateTo('seller', { sellerTab: 'profile' });
+        } else {
+          navigateTo('customer-login', { accountTab: 'hub' });
+        }
       },
     },
   ];

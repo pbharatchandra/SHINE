@@ -16,6 +16,7 @@ import {
   ImagePlus,
   Volume2,
   VolumeX,
+  User,
 } from 'lucide-react';
 import { useStore } from '../context/StoreContext.jsx';
 import { api, resolveMediaUrl, clearAuthToken } from '../utils/api.js';
@@ -31,12 +32,14 @@ import {
 import SafeImage from './SafeImage.jsx';
 import SellerAnalytics from './SellerAnalytics.jsx';
 import ProductAnalyticsModal from './ProductAnalyticsModal.jsx';
+import SellerProfile from './SellerProfile.jsx';
 
 const TABS = [
   { id: 'overview', label: 'Analytics & Overview', icon: LayoutDashboard },
   { id: 'products', label: 'Products & Stock', icon: Package },
   { id: 'orders', label: 'Orders & Refunds', icon: ShoppingBag },
   { id: 'logs', label: 'Inventory Ledger', icon: History },
+  { id: 'profile', label: 'Seller Profile', icon: User },
 ];
 
 const OTHER_BRAND_OPTION = '__OTHER__';
@@ -71,9 +74,10 @@ const EMPTY_PROD = {
 };
 
 export default function SellerPortal() {
-  const { seller, setSeller, signOutSeller, products, brands, refreshProducts, refreshBrands, navigateTo, notify, soundMuted, setSoundMuted } = useStore();
+  const { seller, setSeller, signOutSeller, sellerTab, setSellerTab, products, brands, refreshProducts, refreshBrands, navigateTo, notify, soundMuted, setSoundMuted } = useStore();
   const [signingOut, setSigningOut] = useState(false);
-  const [tab, setTab] = useState('overview');
+  const tab = sellerTab || 'overview';
+  const setTab = setSellerTab;
   const [summary, setSummary] = useState(null);
   const [analytics, setAnalytics] = useState(null);
   const [analyticsDays, setAnalyticsDays] = useState(30);
@@ -615,8 +619,8 @@ export default function SellerPortal() {
 
           {/* Content */}
           <section className="space-y-6 min-w-0">
-            {/* KPI Strip (shown on management tabs; overview renders its full analytics KPI row) */}
-            {summary && tab !== 'overview' && (
+            {/* KPI Strip (shown on management tabs; overview & profile have their own layouts) */}
+            {summary && tab !== 'overview' && tab !== 'profile' && (
               <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
                 <div className="bg-white border border-neutral-200 p-4">
                   <p className="text-[11px] text-neutral-500 font-medium">Net Revenue</p>
@@ -889,6 +893,26 @@ export default function SellerPortal() {
                   </table>
                 </div>
               </div>
+            )}
+
+            {/* SELLER PROFILE */}
+            {tab === 'profile' && (
+              <SellerProfile
+                seller={seller}
+                summary={summary}
+                onUpdated={(updatedUser) => setSeller(updatedUser)}
+                notify={notify}
+                onViewStorefront={() => navigateTo('home')}
+                signingOut={signingOut}
+                onSignOut={async () => {
+                  setSigningOut(true);
+                  try {
+                    await signOutSeller();
+                  } finally {
+                    setSigningOut(false);
+                  }
+                }}
+              />
             )}
 
           </section>

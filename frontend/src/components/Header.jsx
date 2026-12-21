@@ -336,16 +336,32 @@ export default function Header() {
         {/* Right Icon Actions */}
         <div className="flex items-center gap-3 sm:gap-4 shrink-0">
           <button
-            onClick={() => navigateTo(customer ? 'account' : 'customer-login', { accountTab: 'profile' })}
+            onClick={() => {
+              if (customer) {
+                navigateTo('account', { accountTab: 'profile' });
+              } else if (seller?.role === 'seller') {
+                navigateTo('seller', { sellerTab: 'profile' });
+              } else {
+                navigateTo('customer-login', { accountTab: 'profile' });
+              }
+            }}
             data-tour="account-btn"
             className="flex items-center gap-1.5 p-1.5 text-neutral-800 hover:text-neutral-950 transition-colors"
-            title={customer ? `Account (${customer.screenName || customer.firstName})` : 'Sign In / Register'}
+            title={
+              customer
+                ? `Account (${customer.screenName || customer.firstName})`
+                : seller?.role === 'seller'
+                ? `Seller Profile (${seller.storeName || seller.screenName || seller.firstName || 'Seller'})`
+                : 'Sign In / Register'
+            }
             aria-label="Account"
           >
             <User className="w-5 h-5 stroke-[1.7]" />
-            {customer && (
-              <span className="hidden lg:inline text-xs font-medium max-w-[80px] truncate">
-                {customer.screenName || customer.firstName}
+            {(customer || seller?.role === 'seller') && (
+              <span className="hidden lg:inline text-xs font-medium max-w-[100px] truncate">
+                {customer
+                  ? customer.screenName || customer.firstName
+                  : seller.screenName || seller.firstName || seller.storeName || 'Seller'}
               </span>
             )}
           </button>
