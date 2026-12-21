@@ -1,24 +1,25 @@
 const JSON_HEADERS = { 'Content-Type': 'application/json', 'X-Requested-With': 'SHINE' };
 const API_BASE = (import.meta.env.VITE_API_URL || '').replace(/\/+$/, '');
 
-// Session tokens kept strictly in memory (never written to localStorage/sessionStorage).
-// Page refreshes rely on HttpOnly; Secure; SameSite=None; Partitioned session cookies.
-const authTokens = {
-  customer: null,
-  seller: null,
-};
+// Single active in-memory access token (never written to localStorage/sessionStorage).
+// The long-lived rotating refresh token lives strictly in an HttpOnly cookie.
+let activeAccessToken = null;
+let activeAuthRole = null;
+let inflightRefresh = null;
 
-export function setAuthToken(token, role = 'customer') {
-  const key = role === 'seller' ? 'seller' : 'customer';
-  authTokens[key] = token || null;
+export function setAuthToken(token, role = null) {
+  activeAccessToken = token || null;
+  if (role === 'seller' || role === 'customer') {
+    activeAuthRole = token ? role : null;
+  } else if (!token) {
+    activeAuthRole = null;
+  }
 }
 
 export function clearAuthToken(role) {
-  if (role === 'seller') authTokens.seller = null;
-  else if (role === 'customer') authTokens.customer = null;
-  else {
-    authTokens.customer = null;
-    authTokens.seller = null;
+  if (!role || activeAuthRole === role) {
+    activeAccessToken = null;
+    activeAuthRole = null;
   }
 }
 
@@ -35,19 +36,51 @@ export function resolveMediaUrl(url) {
   return url;
 }
 
-async function request(url, options = {}, authRole = null) {
+const SKIP_AUTO_REFRESH_PATHS = [
+  '/api/auth/login',
+  '/api/auth/register',
+  '/api/auth/refresh',
+  '/api/auth/logout',
+  '/api/auth/session',
+];
+
+function shouldSkipRefresh(url) {
+  return SKIP_AUTO_REFRESH_PATHS.some((prefix) => String(url).startsWith(prefix));
+}
+
+async function performRefresh() {
+  if (inflightRefresh) return inflightRefresh;
+  inflightRefresh = (async () => {
+    try {
+      const res = await fetch(resolveApiUrl('/api/auth/refresh/'), {
+        method: 'POST',
+        credentials: API_BASE ? 'include' : 'same-origin',
+        headers: JSON_HEADERS,
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.user) {
+        activeAccessToken = null;
+        activeAuthRole = null;
+        return null;
+      }
+      setAuthToken(data.accessToken || data.token || null, data.user.role);
+      return data;
+    } catch {
+      return null;
+    } finally {
+      inflightRefresh = null;
+    }
+  })();
+  return inflightRefresh;
+}
+
+async function request(url, options = {}, authRole = null, hasRetried = false) {
   const headers = { ...JSON_HEADERS, ...(options.headers || {}) };
-  const token =
-    authRole === 'seller'
-      ? authTokens.seller
-      : authRole === 'customer'
-      ? authTokens.customer
-      : authTokens.customer || authTokens.seller;
   if (authRole && !headers['X-Auth-Role']) {
     headers['X-Auth-Role'] = authRole;
   }
-  if (token && !headers.Authorization) {
-    headers.Authorization = `Bearer ${token}`;
+  if (activeAccessToken && !headers.Authorization) {
+    headers.Authorization = `Bearer ${activeAccessToken}`;
   }
 
   const res = await fetch(resolveApiUrl(url), {
@@ -55,6 +88,14 @@ async function request(url, options = {}, authRole = null) {
     ...options,
     headers,
   });
+
+  if (res.status === 401 && !hasRetried && !shouldSkipRefresh(url)) {
+    const refreshed = await performRefresh();
+    if (refreshed?.accessToken || refreshed?.token) {
+      return request(url, options, authRole, true);
+    }
+  }
+
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
     const err = new Error(data.error || `Request failed (${res.status})`);
@@ -112,9 +153,14 @@ export const api = {
     request('/api/auth/login/', { method: 'POST', body: JSON.stringify(payload) }),
   registerCustomer: (payload) =>
     request('/api/auth/register/', { method: 'POST', body: JSON.stringify(payload) }),
+  refreshSession: () => performRefresh(),
   getSession: () => request('/api/auth/session/'),
   logout: (role) =>
-    request('/api/auth/logout/', { method: 'POST', body: JSON.stringify(role ? { role } : {}) }),
+    request(
+      '/api/auth/logout/',
+      { method: 'POST', body: JSON.stringify(role ? { role } : {}) },
+      role || null
+    ),
 
   getProfile: (userId, authRole = 'customer') =>
     request(`/api/profile/${encodeURIComponent(userId)}/`, {}, authRole),

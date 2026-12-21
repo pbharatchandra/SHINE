@@ -1,7 +1,8 @@
 from django import forms
 from django.contrib import admin
+from django.utils import timezone
 
-from .models import Address, CustomerProfile, SavedCard
+from .models import Address, CustomerProfile, RevokedToken, SavedCard
 
 
 class CustomerProfileAdminForm(forms.ModelForm):
@@ -51,6 +52,9 @@ class CustomerProfileAdminForm(forms.ModelForm):
         pw = self.cleaned_data.get("new_password")
         if pw:
             instance.set_password(pw)
+            instance.tokens_valid_after = timezone.now()
+        if not instance.is_active:
+            instance.tokens_valid_after = timezone.now()
         if commit:
             instance.save()
         return instance
@@ -73,11 +77,11 @@ class CustomerProfileAdmin(admin.ModelAdmin):
     list_filter = ("role", "is_active")
     search_fields = ("email", "first_name", "last_name", "screen_name", "store_name", "phone")
     ordering = ("-created_at",)
-    readonly_fields = ("created_at",)
-    actions = ["activate_users", "deactivate_users"]
+    readonly_fields = ("created_at", "tokens_valid_after")
+    actions = ["activate_users", "deactivate_users", "revoke_all_sessions"]
     fieldsets = (
         ("Account & Auth", {
-            "fields": ("email", "role", "is_active", "new_password", "confirm_password"),
+            "fields": ("email", "role", "is_active", "new_password", "confirm_password", "tokens_valid_after"),
         }),
         ("Profile Details", {
             "fields": ("first_name", "last_name", "screen_name", "store_name", "phone", "gender", "dob", "wallet_balance"),
@@ -92,10 +96,23 @@ class CustomerProfileAdmin(admin.ModelAdmin):
         updated = queryset.update(is_active=True)
         self.message_user(request, f"{updated} account(s) activated.")
 
-    @admin.action(description="Deactivate selected accounts")
+    @admin.action(description="Deactivate selected accounts and revoke sessions")
     def deactivate_users(self, request, queryset):
-        updated = queryset.update(is_active=False)
-        self.message_user(request, f"{updated} account(s) deactivated.")
+        updated = queryset.update(is_active=False, tokens_valid_after=timezone.now())
+        self.message_user(request, f"{updated} account(s) deactivated and signed out.")
+
+    @admin.action(description="Revoke all active tokens for selected accounts")
+    def revoke_all_sessions(self, request, queryset):
+        updated = queryset.update(tokens_valid_after=timezone.now())
+        self.message_user(request, f"Revoked active sessions for {updated} account(s).")
+
+
+@admin.register(RevokedToken)
+class RevokedTokenAdmin(admin.ModelAdmin):
+    list_display = ("token_type", "role", "user", "jti", "revoked_at", "expires_at")
+    list_filter = ("token_type", "role")
+    search_fields = ("jti", "user__email")
+    readonly_fields = ("jti", "user", "token_type", "role", "expires_at", "revoked_at")
 
 
 @admin.register(Address)

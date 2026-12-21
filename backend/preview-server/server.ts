@@ -70,11 +70,20 @@ if (!store.wishlists || typeof store.wishlists !== 'object' || Array.isArray(sto
   saveStore(store);
 }
 
-// ── Signed Session Auth Helpers (HttpOnly cookie + in-memory Bearer token) ──
+// ── Signed Access & Refresh Token Auth Helpers (HttpOnly cookies + DB/store blacklist) ──
 const SESSION_SECRET = process.env.SESSION_SECRET || crypto.randomBytes(32).toString('hex');
-const SESSION_MAX_AGE_SEC = 7 * 24 * 60 * 60; // 7 days
-const CUSTOMER_COOKIE = 'shine_session';
-const SELLER_COOKIE = 'shine_seller_session';
+const ACCESS_MAX_AGE_SEC = 15 * 60; // 15 minutes
+const REFRESH_MAX_AGE_SEC = 7 * 24 * 60 * 60; // 7 days
+const ACCESS_COOKIE = 'shine_access';
+const REFRESH_COOKIE = 'shine_refresh';
+const LEGACY_CUSTOMER_COOKIE = 'shine_session';
+const LEGACY_SELLER_COOKIE = 'shine_seller_session';
+const ALL_AUTH_COOKIES = [ACCESS_COOKIE, REFRESH_COOKIE, LEGACY_CUSTOMER_COOKIE, LEGACY_SELLER_COOKIE];
+
+if (!Array.isArray(store.revokedTokens)) {
+  store.revokedTokens = [];
+  saveStore(store);
+}
 
 function base64UrlEncode(input: string | Buffer): string {
   return Buffer.from(input).toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
@@ -86,20 +95,40 @@ function base64UrlDecode(input: string): string {
   return Buffer.from(normalized + pad, 'base64').toString('utf-8');
 }
 
-function signSessionToken(user: { id: string; role: string }): string {
+function signToken(user: { id: string; role: string }, tokenType: 'access' | 'refresh' = 'access'): string {
+  const now = Math.floor(Date.now() / 1000);
+  const ttl = tokenType === 'refresh' ? REFRESH_MAX_AGE_SEC : ACCESS_MAX_AGE_SEC;
   const payload = base64UrlEncode(
     JSON.stringify({
       sub: String(user.id),
       role: String(user.role),
-      iat: Math.floor(Date.now() / 1000),
-      exp: Math.floor(Date.now() / 1000) + SESSION_MAX_AGE_SEC,
+      type: tokenType,
+      jti: crypto.randomUUID().replace(/-/g, ''),
+      iat: now,
+      exp: now + ttl,
     })
   );
   const sig = base64UrlEncode(crypto.createHmac('sha256', SESSION_SECRET).update(payload).digest());
   return `${payload}.${sig}`;
 }
 
-function verifySessionToken(token: string | undefined | null): { sub: string; role: string } | null {
+function issueTokenPair(user: { id: string; role: string }) {
+  return {
+    access: signToken(user, 'access'),
+    refresh: signToken(user, 'refresh'),
+  };
+}
+
+type DecodedToken = {
+  sub: string;
+  role: string;
+  type: string;
+  jti: string;
+  iat: number;
+  exp: number;
+};
+
+function decodeSignedPayload(token: string | undefined | null): DecodedToken | null {
   if (!token || typeof token !== 'string') return null;
   const parts = token.split('.');
   if (parts.length !== 2) return null;
@@ -110,11 +139,86 @@ function verifySessionToken(token: string | undefined | null): { sub: string; ro
   if (sigBuf.length !== expBuf.length || !crypto.timingSafeEqual(sigBuf, expBuf)) return null;
   try {
     const decoded = JSON.parse(base64UrlDecode(payload));
-    if (!decoded?.sub || !decoded?.exp || Number(decoded.exp) < Math.floor(Date.now() / 1000)) return null;
-    return { sub: String(decoded.sub), role: String(decoded.role || 'customer') };
+    if (!decoded?.sub || !decoded?.exp) return null;
+    return {
+      sub: String(decoded.sub),
+      role: String(decoded.role || 'customer'),
+      type: String(decoded.type || 'access'),
+      jti: String(decoded.jti || ''),
+      iat: Number(decoded.iat || 0),
+      exp: Number(decoded.exp || 0),
+    };
   } catch {
     return null;
   }
+}
+
+function isTokenRevoked(jti: string): boolean {
+  if (!jti) return true;
+  return (store.revokedTokens || []).some((entry: any) => entry.jti === jti);
+}
+
+function purgeExpiredRevocations(): void {
+  const cutoff = Math.floor(Date.now() / 1000) - 86400;
+  const before = (store.revokedTokens || []).length;
+  store.revokedTokens = (store.revokedTokens || []).filter((entry: any) => Number(entry.expiresAt || 0) >= cutoff);
+  if (store.revokedTokens.length !== before) {
+    saveStore(store);
+  }
+}
+
+function revokeToken(token: string | undefined | null, fallbackType: 'access' | 'refresh' = 'access'): boolean {
+  const decoded = decodeSignedPayload(token);
+  if (!decoded || !decoded.jti) return false;
+  const now = Math.floor(Date.now() / 1000);
+  if (decoded.exp <= now) return false;
+  if (!isTokenRevoked(decoded.jti)) {
+    store.revokedTokens.push({
+      jti: decoded.jti,
+      sub: decoded.sub,
+      role: decoded.role,
+      tokenType: decoded.type === 'refresh' || decoded.type === 'access' ? decoded.type : fallbackType,
+      expiresAt: decoded.exp,
+      revokedAt: new Date().toISOString(),
+    });
+    saveStore(store);
+    return true;
+  }
+  return false;
+}
+
+function revokeRequestTokens(req: express.Request): number {
+  purgeExpiredRevocations();
+  const cookies = parseCookies(req);
+  const candidates: Array<[string | undefined, 'access' | 'refresh']> = [];
+  const authHeader = String(req.headers.authorization || '');
+  if (authHeader.toLowerCase().startsWith('bearer ')) {
+    candidates.push([authHeader.slice(7).trim(), 'access']);
+  }
+  candidates.push([cookies[ACCESS_COOKIE], 'access']);
+  candidates.push([cookies[REFRESH_COOKIE], 'refresh']);
+  candidates.push([cookies[LEGACY_CUSTOMER_COOKIE], 'access']);
+  candidates.push([cookies[LEGACY_SELLER_COOKIE], 'access']);
+  if (req.body?.refreshToken) {
+    candidates.push([String(req.body.refreshToken), 'refresh']);
+  }
+  let count = 0;
+  const seen = new Set<string>();
+  for (const [tok, ttype] of candidates) {
+    if (!tok || seen.has(tok)) continue;
+    seen.add(tok);
+    if (revokeToken(tok, ttype)) count += 1;
+  }
+  return count;
+}
+
+function verifyToken(token: string | undefined | null, expectedType: 'access' | 'refresh' = 'access'): DecodedToken | null {
+  const decoded = decodeSignedPayload(token);
+  if (!decoded) return null;
+  if (decoded.exp < Math.floor(Date.now() / 1000)) return null;
+  if (decoded.type !== expectedType) return null;
+  if (!decoded.jti || isTokenRevoked(decoded.jti)) return null;
+  return decoded;
 }
 
 function parseCookies(req: express.Request): Record<string, string> {
@@ -136,26 +240,32 @@ function parseCookies(req: express.Request): Record<string, string> {
   return out;
 }
 
-function setSessionCookie(res: express.Response, role: string, token: string): void {
-  const name = role === 'seller' ? SELLER_COOKIE : CUSTOMER_COOKIE;
-  res.append(
-    'Set-Cookie',
-    `${name}=${encodeURIComponent(token)}; HttpOnly; Secure; SameSite=None; Partitioned; Path=/; Max-Age=${SESSION_MAX_AGE_SEC}`
-  );
+function isHttpsRequest(req?: express.Request): boolean {
+  if (!req) return process.env.NODE_ENV === 'production';
+  const fwd = String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim().toLowerCase();
+  if (fwd) return fwd === 'https';
+  return Boolean(req.secure);
 }
 
-function clearSessionCookie(res: express.Response, role?: string): void {
-  const names =
-    role === 'seller'
-      ? [SELLER_COOKIE]
-      : role === 'customer'
-      ? [CUSTOMER_COOKIE]
-      : [CUSTOMER_COOKIE, SELLER_COOKIE];
-  for (const name of names) {
-    res.append(
-      'Set-Cookie',
-      `${name}=; HttpOnly; Secure; SameSite=None; Partitioned; Path=/; Max-Age=0`
-    );
+function cookieAttrs(req?: express.Request): string {
+  return isHttpsRequest(req)
+    ? 'HttpOnly; Secure; SameSite=None; Partitioned; Path=/'
+    : 'HttpOnly; SameSite=Lax; Path=/';
+}
+
+function setAuthCookies(res: express.Response, accessToken: string, refreshToken: string, req?: express.Request): void {
+  const attrs = cookieAttrs(req);
+  for (const legacy of [LEGACY_CUSTOMER_COOKIE, LEGACY_SELLER_COOKIE]) {
+    res.append('Set-Cookie', `${legacy}=; ${attrs}; Max-Age=0`);
+  }
+  res.append('Set-Cookie', `${ACCESS_COOKIE}=${encodeURIComponent(accessToken)}; ${attrs}; Max-Age=${ACCESS_MAX_AGE_SEC}`);
+  res.append('Set-Cookie', `${REFRESH_COOKIE}=${encodeURIComponent(refreshToken)}; ${attrs}; Max-Age=${REFRESH_MAX_AGE_SEC}`);
+}
+
+function clearAuthCookies(res: express.Response, req?: express.Request): void {
+  const attrs = cookieAttrs(req);
+  for (const name of ALL_AUTH_COOKIES) {
+    res.append('Set-Cookie', `${name}=; ${attrs}; Max-Age=0`);
   }
 }
 
@@ -197,44 +307,38 @@ function verifyPassword(rawPassword: string, storedHash: string | undefined | nu
 
 function sanitizeUser(user: any) {
   if (!user) return null;
-  const { passwordHash, password, firebaseUid, ...safe } = user;
+  const { passwordHash, password, firebaseUid, tokensValidAfter, ...safe } = user;
   return { ...safe, isActive: safe.isActive !== false };
 }
 
-function resolveUserFromToken(token: string | undefined | null) {
-  const decoded = verifySessionToken(token);
+function resolveUserFromToken(token: string | undefined | null, expectedType: 'access' | 'refresh' = 'access') {
+  const decoded = verifyToken(token, expectedType);
   if (!decoded) return null;
   const user = (store.users || []).find(
     (u: any) => String(u.id) === decoded.sub && u.role === decoded.role && u.isActive !== false
   );
-  return user || null;
+  if (!user) return null;
+  if (user.tokensValidAfter && decoded.iat < Math.floor(new Date(user.tokensValidAfter).getTime() / 1000)) {
+    return null;
+  }
+  return user;
 }
 
 function getAuthenticatedUser(req: express.Request, preferRole?: 'customer' | 'seller') {
   const authHeader = String(req.headers.authorization || '');
+  let user: any = null;
+  let viaCookie = false;
   if (authHeader.toLowerCase().startsWith('bearer ')) {
-    const token = authHeader.slice(7).trim();
-    const user = resolveUserFromToken(token);
-    if (user) return { user, viaCookie: false };
-    return { user: null, viaCookie: false };
+    user = resolveUserFromToken(authHeader.slice(7).trim(), 'access');
+    viaCookie = false;
+  } else {
+    const cookies = parseCookies(req);
+    user = resolveUserFromToken(cookies[ACCESS_COOKIE], 'access');
+    viaCookie = Boolean(user);
   }
-  const cookies = parseCookies(req);
-  const roleHint =
-    preferRole ||
-    String(req.headers['x-auth-role'] || req.query?.role || '')
-      .trim()
-      .toLowerCase();
-  if (roleHint === 'seller') {
-    return { user: resolveUserFromToken(cookies[SELLER_COOKIE]), viaCookie: true };
-  }
-  if (roleHint === 'customer') {
-    return { user: resolveUserFromToken(cookies[CUSTOMER_COOKIE]), viaCookie: true };
-  }
-  const cust = resolveUserFromToken(cookies[CUSTOMER_COOKIE]);
-  if (cust) return { user: cust, viaCookie: true };
-  const sell = resolveUserFromToken(cookies[SELLER_COOKIE]);
-  if (sell) return { user: sell, viaCookie: true };
-  return { user: null, viaCookie: false };
+  if (!user) return { user: null, viaCookie: false };
+  if (preferRole && user.role !== preferRole) return { user: null, viaCookie: false };
+  return { user, viaCookie };
 }
 
 function requireAuth(preferRole?: 'customer' | 'seller'): express.RequestHandler {
@@ -252,7 +356,7 @@ function requireAuth(preferRole?: 'customer' | 'seller'): express.RequestHandler
 }
 
 const requireSeller: express.RequestHandler = (req, res, next) => {
-  const { user, viaCookie } = getAuthenticatedUser(req, 'seller');
+  const { user, viaCookie } = getAuthenticatedUser(req);
   if (!user) {
     return res.status(401).json({ error: 'Please sign in as an authorized seller.' });
   }
@@ -1552,9 +1656,11 @@ async function startServer() {
       });
     }
 
-    const token = signSessionToken(user);
-    setSessionCookie(res, user.role, token);
-    res.json({ authenticated: true, user: sanitizeUser(user), token });
+    // Single active account per browser: blacklist any prior customer/seller tokens on login.
+    revokeRequestTokens(req);
+    const pair = issueTokenPair(user);
+    setAuthCookies(res, pair.access, pair.refresh, req);
+    res.json({ authenticated: true, user: sanitizeUser(user), token: pair.access, accessToken: pair.access });
   });
 
   app.post('/api/auth/register', (req, res) => {
@@ -1606,36 +1712,53 @@ async function startServer() {
     store.users.push(newUser);
     saveStore(store);
 
-    const token = signSessionToken(newUser);
-    setSessionCookie(res, 'customer', token);
-    res.status(201).json({ created: true, user: sanitizeUser(newUser), token });
+    revokeRequestTokens(req);
+    const pair = issueTokenPair(newUser);
+    setAuthCookies(res, pair.access, pair.refresh, req);
+    res.status(201).json({ created: true, user: sanitizeUser(newUser), token: pair.access, accessToken: pair.access });
+  });
+
+  app.post('/api/auth/refresh', (req, res) => {
+    const cookies = parseCookies(req);
+    const refreshToken = cookies[REFRESH_COOKIE] || String(req.body?.refreshToken || '').trim();
+    const user = refreshToken ? resolveUserFromToken(refreshToken, 'refresh') : null;
+    if (!user) {
+      clearAuthCookies(res, req);
+      return res.status(401).json({ error: 'Your session has expired. Please sign in again.' });
+    }
+    // Rotate refresh token: blacklist the old refresh token immediately.
+    revokeToken(refreshToken, 'refresh');
+    const pair = issueTokenPair(user);
+    setAuthCookies(res, pair.access, pair.refresh, req);
+    res.json({ refreshed: true, user: sanitizeUser(user), token: pair.access, accessToken: pair.access });
   });
 
   app.get('/api/auth/session', (req, res) => {
+    const { user } = getAuthenticatedUser(req);
+    if (user) {
+      const safe = sanitizeUser(user);
+      return res.json({
+        user: safe,
+        customer: user.role === 'customer' ? safe : null,
+        seller: user.role === 'seller' ? safe : null,
+        needsRefresh: false,
+      });
+    }
     const cookies = parseCookies(req);
-    const authHeader = String(req.headers.authorization || '');
-    const bearerUser = authHeader.toLowerCase().startsWith('bearer ')
-      ? resolveUserFromToken(authHeader.slice(7).trim())
-      : null;
-    const customer =
-      bearerUser?.role === 'customer'
-        ? bearerUser
-        : resolveUserFromToken(cookies[CUSTOMER_COOKIE]);
-    const seller =
-      bearerUser?.role === 'seller'
-        ? bearerUser
-        : resolveUserFromToken(cookies[SELLER_COOKIE]);
+    const refreshCookie = cookies[REFRESH_COOKIE];
+    const hasValidRefresh = Boolean(refreshCookie && verifyToken(refreshCookie, 'refresh'));
     res.json({
-      user: sanitizeUser(customer || seller),
-      customer: sanitizeUser(customer),
-      seller: sanitizeUser(seller),
+      user: null,
+      customer: null,
+      seller: null,
+      needsRefresh: hasValidRefresh,
     });
   });
 
   app.post('/api/auth/logout', (req, res) => {
-    const role = req.body?.role ? String(req.body.role) : undefined;
-    clearSessionCookie(res, role === 'seller' || role === 'customer' ? role : undefined);
-    res.json({ loggedOut: true });
+    const revokedCount = revokeRequestTokens(req);
+    clearAuthCookies(res, req);
+    res.json({ loggedOut: true, revokedCount });
   });
 
   app.get('/api/profile/:userId', requireAuth(), (req, res) => {

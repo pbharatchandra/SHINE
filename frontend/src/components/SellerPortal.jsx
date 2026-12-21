@@ -71,7 +71,8 @@ const EMPTY_PROD = {
 };
 
 export default function SellerPortal() {
-  const { seller, setSeller, products, brands, refreshProducts, refreshBrands, navigateTo, notify, soundMuted, setSoundMuted } = useStore();
+  const { seller, setSeller, signOutSeller, products, brands, refreshProducts, refreshBrands, navigateTo, notify, soundMuted, setSoundMuted } = useStore();
+  const [signingOut, setSigningOut] = useState(false);
   const [tab, setTab] = useState('overview');
   const [summary, setSummary] = useState(null);
   const [analytics, setAnalytics] = useState(null);
@@ -559,17 +560,19 @@ export default function SellerPortal() {
               View Storefront
             </button>
             <button
-              onClick={() => {
-                api.logout('seller').catch(() => {});
-                clearAuthToken('seller');
-                setSeller(null);
-                notify('Signed out of Seller Portal', 'info');
-                navigateTo('home');
+              disabled={signingOut}
+              onClick={async () => {
+                setSigningOut(true);
+                try {
+                  await signOutSeller();
+                } finally {
+                  setSigningOut(false);
+                }
               }}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-neutral-950 text-white text-xs font-semibold hover:bg-neutral-800"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-neutral-950 text-white text-xs font-semibold hover:bg-neutral-800 disabled:opacity-50"
             >
               <LogOut className="w-3.5 h-3.5" />
-              Sign Out
+              {signingOut ? 'Signing Out...' : 'Sign Out'}
             </button>
           </div>
         </div>

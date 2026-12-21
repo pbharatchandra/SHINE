@@ -8,8 +8,8 @@ const StoreContext = createContext(null);
 const LS_CART = 'shine_cart_v1';
 const LS_WISHLIST = 'shine_wishlist_v1';
 const LS_RECENT = 'shine_recent_v1';
-const LS_CUSTOMER = 'shine_customer_v1';
-const LS_SELLER = 'shine_seller_v1';
+const LEGACY_LS_CUSTOMER = 'shine_customer_v1';
+const LEGACY_LS_SELLER = 'shine_seller_v1';
 const LS_MUTED = 'shine_muted_v1';
 const LS_TOUR_PREFIX = 'shine_tour_seen_v1:';
 
@@ -58,33 +58,40 @@ export function StoreProvider({ children }) {
   const [brands, setBrands] = useState([]);
   const [coupons, setCoupons] = useState([]);
 
-  // User sessions (guest shopping supported; verified with server cookie on bootstrap)
-  const [customer, setCustomerState] = useState(() => readLS(LS_CUSTOMER, null));
-  const [seller, setSellerState] = useState(() => {
-    const saved = readLS(LS_SELLER, null);
-    return saved && saved.role === 'seller' ? saved : null;
-  });
+  // User sessions (strictly server-verified — never cached in localStorage)
+  const [customer, setCustomerState] = useState(null);
+  const [seller, setSellerState] = useState(null);
 
+  // Single active account per browser: signing in as one role clears the other role in memory.
   const setCustomer = useCallback((next) => {
     authGenRef.current += 1;
     setCustomerState(next);
+    if (next) {
+      setSellerState(null);
+    }
   }, []);
 
   const setSeller = useCallback((next) => {
     authGenRef.current += 1;
     setSellerState(next);
+    if (next) {
+      setCustomerState(null);
+      setCart([]);
+      setCartStockIssues([]);
+      setWishlistIds([]);
+      setAppliedCoupon(null);
+      cartLoadedUserRef.current = null;
+      loadedWishlistUserRef.current = null;
+    }
   }, []);
 
   // Persistent cart (database-backed for signed-in customers; empty when logged out), wishlist, recently viewed
   const [cart, setCart] = useState([]);
   const [cartStockIssues, setCartStockIssues] = useState([]);
   const [cartCheckingStock, setCartCheckingStock] = useState(false);
-  const [cartReady, setCartReady] = useState(() => !readLS(LS_CUSTOMER, null)?.id);
+  const [cartReady, setCartReady] = useState(false);
   const [appliedCoupon, setAppliedCoupon] = useState(null);
-  const [wishlistIds, setWishlistIds] = useState(() => {
-    const savedCustomer = readLS(LS_CUSTOMER, null);
-    return savedCustomer?.id ? readLS(`${LS_WISHLIST}:${savedCustomer.id}`, []) : [];
-  });
+  const [wishlistIds, setWishlistIds] = useState([]);
   const [recentlyViewedIds, setRecentlyViewedIds] = useState(() => readLS(LS_RECENT, []));
 
   // Drawers, modals, audio & toasts
@@ -220,16 +227,16 @@ export function StoreProvider({ children }) {
   }, [recentlyViewedIds]);
 
   useEffect(() => {
-    try { localStorage.setItem(LS_CUSTOMER, JSON.stringify(customer)); } catch {}
-  }, [customer]);
-
-  useEffect(() => {
-    try { localStorage.setItem(LS_SELLER, JSON.stringify(seller)); } catch {}
-  }, [seller]);
-
-  useEffect(() => {
     try { localStorage.setItem(LS_MUTED, JSON.stringify(soundMuted)); } catch {}
   }, [soundMuted]);
+
+  // Wipe any legacy localStorage auth caches left over from earlier versions.
+  useEffect(() => {
+    try {
+      localStorage.removeItem(LEGACY_LS_CUSTOMER);
+      localStorage.removeItem(LEGACY_LS_SELLER);
+    } catch {}
+  }, []);
 
   const notify = useCallback((message, type = 'info', sound = null) => {
     const id = `${Date.now()}-${Math.random()}`;
@@ -291,15 +298,28 @@ export function StoreProvider({ children }) {
     const startAuthGen = authGenRef.current;
     async function bootstrap() {
       try {
-        const [sessionRes, metaRes, catRes, prodRes, brandRes, coupRes] = await Promise.all([
-          api.getSession().catch(() => ({ customer: null, seller: null })),
+        let [sessionRes, metaRes, catRes, prodRes, brandRes, coupRes] = await Promise.all([
+          api.getSession().catch(() => ({ customer: null, seller: null, needsRefresh: false })),
           api.getMeta().catch(() => ({ heroSlides: [], razorpayMode: 'simulated_test', razorpayKeyId: null })),
           api.getCategories().catch(() => ({ categories: [] })),
           api.getProducts().catch(() => ({ products: [] })),
           api.getBrands().catch(() => ({ brands: [] })),
-          api.getCoupons(customer?.id).catch(() => ({ coupons: [] })),
+          api.getCoupons().catch(() => ({ coupons: [] })),
         ]);
         if (!alive) return;
+        // If access token expired (15m) but refresh cookie is still valid & not blacklisted, rotate silently.
+        if (!sessionRes?.user && sessionRes?.needsRefresh) {
+          const refreshed = await api.refreshSession();
+          if (!alive) return;
+          if (refreshed?.user) {
+            sessionRes = {
+              user: refreshed.user,
+              customer: refreshed.user.role === 'customer' ? refreshed.user : null,
+              seller: refreshed.user.role === 'seller' ? refreshed.user : null,
+              needsRefresh: false,
+            };
+          }
+        }
         if (!sessionResolvedRef.current && authGenRef.current === startAuthGen) {
           sessionResolvedRef.current = true;
           setCustomerState(sessionRes?.customer || null);
@@ -563,14 +583,17 @@ export function StoreProvider({ children }) {
       });
   }, [customer?.id, navigateTo, notify, setCustomer]);
 
-  const signOutCustomer = useCallback(() => {
-    // Keep the customer's saved DB cart & wishlist intact for their next login; clear only local state & server session
-    api.logout('customer').catch(() => {});
-    clearAuthToken('customer');
+  const signOutCustomer = useCallback(async () => {
+    // Await server-side token blacklisting & cookie clearing before switching UI state.
+    try {
+      await api.logout('customer');
+    } catch {}
+    clearAuthToken();
     cartLoadedUserRef.current = null;
     loadedWishlistUserRef.current = null;
     skipNextDbSaveRef.current = false;
     setCustomer(null);
+    setSeller(null);
     setCart([]);
     setCartStockIssues([]);
     writeGuestCart([]);
@@ -579,7 +602,23 @@ export function StoreProvider({ children }) {
     setLastConfirmedOrder(null);
     notify('Signed out of customer account', 'info');
     navigateTo('home');
-  }, [navigateTo, notify, setCustomer]);
+  }, [navigateTo, notify, setCustomer, setSeller]);
+
+  const signOutSeller = useCallback(async () => {
+    // Await server-side token blacklisting & cookie clearing so seller tokens cannot be reused.
+    try {
+      await api.logout('seller');
+    } catch {}
+    clearAuthToken();
+    setSeller(null);
+    setCustomer(null);
+    setCart([]);
+    setCartStockIssues([]);
+    writeGuestCart([]);
+    setWishlistIds([]);
+    notify('Signed out of Seller Portal', 'info');
+    navigateTo('home');
+  }, [navigateTo, notify, setCustomer, setSeller]);
 
   // Checkout gate: verify live stock against DB BEFORE leaving cart for checkout!
   const proceedToCheckout = useCallback(async () => {
@@ -715,6 +754,7 @@ export function StoreProvider({ children }) {
     clearCart,
     toggleWishlist,
     signOutCustomer,
+    signOutSeller,
     proceedToCheckout,
     tourState,
     hasSeenTour,

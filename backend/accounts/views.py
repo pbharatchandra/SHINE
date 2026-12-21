@@ -6,15 +6,18 @@ from rest_framework.decorators import api_view
 from rest_framework.response import Response
 
 from .auth import (
-    CUSTOMER_COOKIE,
-    SELLER_COOKIE,
-    clear_session_cookies,
+    REFRESH_COOKIE,
+    clear_auth_cookies,
+    get_authenticated_user,
     is_valid_email,
+    issue_token_pair,
     normalize_phone_digits,
     require_auth,
     resolve_user_from_token,
-    set_session_cookie,
-    sign_session_token,
+    revoke_request_tokens,
+    revoke_token,
+    set_auth_cookies,
+    verify_token,
 )
 from .models import Address, CustomerProfile, SavedCard
 from .serializers import serialize_address, serialize_card, serialize_user
@@ -50,9 +53,16 @@ def login_view(request):
         )
         return Response({"error": msg}, status=status.HTTP_403_FORBIDDEN)
 
-    token = sign_session_token(user)
-    res = Response({"authenticated": True, "user": serialize_user(user), "token": token})
-    return set_session_cookie(res, user.role, token, request=request)
+    # Single active account per browser: revoke any prior customer/seller tokens on login.
+    revoke_request_tokens(request)
+    pair = issue_token_pair(user)
+    res = Response({
+        "authenticated": True,
+        "user": serialize_user(user),
+        "token": pair["access"],
+        "accessToken": pair["access"],
+    })
+    return set_auth_cookies(res, pair["access"], pair["refresh"], request=request)
 
 
 @api_view(["POST"])
@@ -99,41 +109,69 @@ def register_view(request):
     user.set_password(password)
     user.save()
 
-    token = sign_session_token(user)
-    res = Response({"created": True, "user": serialize_user(user), "token": token}, status=status.HTTP_201_CREATED)
-    return set_session_cookie(res, "customer", token, request=request)
+    revoke_request_tokens(request)
+    pair = issue_token_pair(user)
+    res = Response(
+        {
+            "created": True,
+            "user": serialize_user(user),
+            "token": pair["access"],
+            "accessToken": pair["access"],
+        },
+        status=status.HTTP_201_CREATED,
+    )
+    return set_auth_cookies(res, pair["access"], pair["refresh"], request=request)
+
+
+@api_view(["POST"])
+def refresh_view(request):
+    refresh_token = request.COOKIES.get(REFRESH_COOKIE) or str(request.data.get("refreshToken", "")).strip()
+    user = resolve_user_from_token(refresh_token, expected_type="refresh") if refresh_token else None
+    if not user:
+        res = Response(
+            {"error": "Your session has expired. Please sign in again."},
+            status=status.HTTP_401_UNAUTHORIZED,
+        )
+        return clear_auth_cookies(res, request=request)
+
+    # Rotate refresh token: blacklist the old refresh token immediately.
+    revoke_token(refresh_token, fallback_type="refresh")
+    pair = issue_token_pair(user)
+    res = Response({
+        "refreshed": True,
+        "user": serialize_user(user),
+        "token": pair["access"],
+        "accessToken": pair["access"],
+    })
+    return set_auth_cookies(res, pair["access"], pair["refresh"], request=request)
 
 
 @api_view(["GET"])
 def auth_session_view(request):
-    auth_header = str(request.META.get("HTTP_AUTHORIZATION", ""))
-    bearer_user = (
-        resolve_user_from_token(auth_header[7:].strip())
-        if auth_header.lower().startswith("bearer ")
-        else None
-    )
-    customer = (
-        bearer_user
-        if (bearer_user and bearer_user.role == "customer")
-        else resolve_user_from_token(request.COOKIES.get(CUSTOMER_COOKIE))
-    )
-    seller = (
-        bearer_user
-        if (bearer_user and bearer_user.role == "seller")
-        else resolve_user_from_token(request.COOKIES.get(SELLER_COOKIE))
-    )
+    user = get_authenticated_user(request)
+    if user:
+        data = serialize_user(user)
+        return Response({
+            "user": data,
+            "customer": data if user.role == "customer" else None,
+            "seller": data if user.role == "seller" else None,
+            "needsRefresh": False,
+        })
+    refresh_cookie = request.COOKIES.get(REFRESH_COOKIE)
+    has_valid_refresh = bool(refresh_cookie and verify_token(refresh_cookie, expected_type="refresh"))
     return Response({
-        "user": serialize_user(customer or seller) if (customer or seller) else None,
-        "customer": serialize_user(customer) if customer else None,
-        "seller": serialize_user(seller) if seller else None,
+        "user": None,
+        "customer": None,
+        "seller": None,
+        "needsRefresh": has_valid_refresh,
     })
 
 
 @api_view(["POST"])
 def auth_logout_view(request):
-    role = request.data.get("role")
-    res = Response({"loggedOut": True})
-    return clear_session_cookies(res, role if role in ("customer", "seller") else None, request=request)
+    revoked_count = revoke_request_tokens(request)
+    res = Response({"loggedOut": True, "revokedCount": revoked_count})
+    return clear_auth_cookies(res, request=request)
 
 
 @api_view(["GET", "PATCH"])

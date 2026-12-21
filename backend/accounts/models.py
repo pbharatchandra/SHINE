@@ -18,6 +18,7 @@ class CustomerProfile(models.Model):
     dob = models.DateField(null=True, blank=True)
     wallet_balance = models.DecimalField(max_digits=10, decimal_places=2, default=0)
     is_active = models.BooleanField(default=True)
+    tokens_valid_after = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     def set_password(self, raw_password: str):
@@ -35,6 +36,29 @@ class CustomerProfile(models.Model):
 
     def __str__(self):
         return f"{self.email} ({self.role})"
+
+
+class RevokedToken(models.Model):
+    TOKEN_TYPE_CHOICES = [("access", "Access"), ("refresh", "Refresh")]
+
+    jti = models.CharField(max_length=64, unique=True, db_index=True)
+    user = models.ForeignKey(
+        CustomerProfile,
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name="revoked_tokens",
+    )
+    token_type = models.CharField(max_length=16, choices=TOKEN_TYPE_CHOICES, default="access")
+    role = models.CharField(max_length=16, blank=True, default="")
+    expires_at = models.DateTimeField(db_index=True)
+    revoked_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-revoked_at"]
+
+    def __str__(self):
+        return f"{self.token_type}:{self.jti[:8]} ({self.role or 'unknown'})"
 
 
 class Address(models.Model):
