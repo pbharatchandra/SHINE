@@ -282,7 +282,7 @@ export default function ProductDetailView() {
                 }}
                 className="inline-flex items-center gap-1.5 px-2 py-0.5 border border-neutral-300 hover:border-neutral-950 text-[11px] font-semibold text-neutral-950 transition-colors tabular-nums"
               >
-                <span>{(reviewStats?.totalReviews > 0 ? reviewStats.avgRating : product.rating || 4.5).toFixed(1)}</span>
+                <span>{Number(reviewStats?.totalReviews > 0 ? reviewStats.avgRating : product.rating || 0).toFixed(1)}</span>
                 <Star className="w-3 h-3 fill-neutral-950 text-neutral-950" />
                 <span className="text-neutral-300">|</span>
                 <span className="text-neutral-600 font-medium">

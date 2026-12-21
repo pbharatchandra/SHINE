@@ -230,7 +230,7 @@ def product_reviews_view(request, pk):
         mapped.sort(key=lambda r: r["helpfulCount"] - r["notHelpfulCount"], reverse=True)
 
     total_reviews = len(reviews_qs)
-    avg_rating = round(sum(r.rating for r in reviews_qs) / total_reviews, 1) if total_reviews else float(product.rating or 0)
+    avg_rating = round(sum(r.rating for r in reviews_qs) / total_reviews, 1) if total_reviews else 0.0
     eligible_order = None
     already_reviewed = False
     if user_id and str(user_id).isdigit():

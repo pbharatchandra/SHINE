@@ -20,7 +20,8 @@ class Review(models.Model):
         ordering = ["-created_at"]
 
     def __str__(self):
-        return f"{self.product.sku} — {self.rating}★ ({self.title})"
+        sku = self.product.sku if self.product_id and self.product else f"product:{self.product_id}"
+        return f"{sku} — {self.rating}★ ({self.title})"
 
 
 class ReviewVote(models.Model):

@@ -360,7 +360,7 @@ export default function ProductReviewsSection({
         <div>
           <div className="flex items-center gap-2.5">
             <span className="inline-flex items-center gap-1 font-display text-2xl font-bold text-neutral-950 tabular-nums">
-              {stats.totalReviews > 0 ? stats.avgRating.toFixed(1) : 'New'}
+              {stats.totalReviews > 0 ? Number(stats.avgRating || 0).toFixed(1) : 'New'}
               {stats.totalReviews > 0 && <Star className="w-4 h-4 fill-neutral-950 text-neutral-950" />}
             </span>
             {stats.totalReviews > 0 && (
@@ -565,7 +565,7 @@ export default function ProductReviewsSection({
             <div className="border-y border-neutral-200 py-6 grid grid-cols-1 sm:grid-cols-[200px_1fr] gap-6 items-center">
               <div className="flex flex-col items-center sm:items-start text-center sm:text-left sm:border-r sm:border-neutral-200 sm:pr-6">
                 <p className="font-display text-3xl font-bold text-neutral-950 tabular-nums mb-1">
-                  {stats.totalReviews > 0 ? stats.avgRating.toFixed(1) : '—'}
+                  {stats.totalReviews > 0 ? Number(stats.avgRating || 0).toFixed(1) : '—'}
                 </p>
                 <StarRow rating={stats.avgRating} size="md" />
                 <p className="text-xs text-neutral-500 mt-2 tabular-nums">
