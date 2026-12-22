@@ -204,8 +204,19 @@ def profile_view(request, user_id):
         for src, dst in mapping.items():
             if src in request.data:
                 val = request.data[src]
-                if dst == "dob" and not val:
-                    val = None
+                if dst == "dob":
+                    raw_dob = str(val or "").strip()
+                    if not raw_dob:
+                        val = None
+                    else:
+                        from datetime import date as _date
+                        try:
+                            val = _date.fromisoformat(raw_dob[:10])
+                        except ValueError:
+                            return Response(
+                                {"error": "Please enter a valid date of birth (YYYY-MM-DD)."},
+                                status=status.HTTP_400_BAD_REQUEST,
+                            )
                 setattr(user, dst, val)
         user.save()
         return Response({"user": serialize_user(user)})

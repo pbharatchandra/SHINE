@@ -31,7 +31,7 @@ def serialize_user(user: CustomerProfile):
         "screenName": user.screen_name,
         "storeName": user.store_name,
         "gender": user.gender,
-        "dob": user.dob.isoformat() if user.dob else "",
+        "dob": (user.dob.isoformat() if hasattr(user.dob, "isoformat") else str(user.dob)) if user.dob else "",
         "walletBalance": float(user.wallet_balance or 0),
         "isActive": bool(user.is_active),
         "createdAt": user.created_at.isoformat() if user.created_at else None,
