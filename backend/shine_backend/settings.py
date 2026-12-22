@@ -7,8 +7,13 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 load_dotenv(BASE_DIR / ".env", encoding="utf-8-sig")
 load_dotenv(BASE_DIR.parent / ".env", encoding="utf-8-sig")
 
-SECRET_KEY = os.getenv("DJANGO_SECRET_KEY", "dev-insecure-shine-secret-change-in-production")
 DEBUG = os.getenv("DJANGO_DEBUG", "True").lower() == "true"
+SECRET_KEY = os.getenv("DJANGO_SECRET_KEY", "")
+if not SECRET_KEY:
+    if DEBUG:
+        SECRET_KEY = "dev-insecure-shine-secret-change-in-production"
+    else:
+        raise ValueError("DJANGO_SECRET_KEY must be set when DJANGO_DEBUG=False.")
 
 ALLOWED_HOSTS = [
     h.strip()
@@ -70,17 +75,20 @@ TEMPLATES = [
 
 WSGI_APPLICATION = "shine_backend.wsgi.application"
 
-# PostgreSQL Database Configuration (supports Render DATABASE_URL or local DB_* vars)
+# PostgreSQL Database Configuration (supports AWS RDS / DATABASE_URL or local DB_* vars)
+DB_SSL_REQUIRE = os.getenv("DB_SSL_REQUIRE", "false" if DEBUG else "true").lower() == "true"
+DB_CONN_MAX_AGE = int(os.getenv("DB_CONN_MAX_AGE", "600"))
 DATABASE_URL = os.getenv("DATABASE_URL")
 if DATABASE_URL:
     DATABASES = {
         "default": dj_database_url.parse(
             DATABASE_URL,
-            conn_max_age=600,
-            ssl_require=not DEBUG,
+            conn_max_age=DB_CONN_MAX_AGE,
+            ssl_require=DB_SSL_REQUIRE,
         )
     }
 else:
+    _db_options = {"sslmode": "require"} if DB_SSL_REQUIRE else {}
     DATABASES = {
         "default": {
             "ENGINE": "django.db.backends.postgresql",
@@ -89,6 +97,8 @@ else:
             "PASSWORD": os.getenv("DB_PASSWORD", ""),
             "HOST": os.getenv("DB_HOST", "127.0.0.1"),
             "PORT": os.getenv("DB_PORT", "5432"),
+            "CONN_MAX_AGE": DB_CONN_MAX_AGE,
+            "OPTIONS": _db_options,
         }
     }
 
@@ -130,6 +140,19 @@ if DEBUG:
 CORS_ALLOWED_ORIGINS = _frontend_origins
 CORS_ALLOW_CREDENTIALS = True
 CSRF_TRUSTED_ORIGINS = _frontend_origins
+
+# Reverse proxy & HTTPS security (AWS ALB / CloudFront / App Runner / Nginx)
+SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+CSRF_COOKIE_SECURE = not DEBUG
+SESSION_COOKIE_SECURE = not DEBUG
+SECURE_CONTENT_TYPE_NOSNIFF = True
+X_FRAME_OPTIONS = "DENY"
+# Leave False behind ALB/App Runner HTTP health checks; redirect HTTP -> HTTPS at the load balancer/CDN.
+SECURE_SSL_REDIRECT = os.getenv("DJANGO_SECURE_SSL_REDIRECT", "False").lower() == "true"
+if not DEBUG:
+    SECURE_HSTS_SECONDS = int(os.getenv("DJANGO_HSTS_SECONDS", "31536000"))
+    SECURE_HSTS_INCLUDE_SUBDOMAINS = True
+    SECURE_HSTS_PRELOAD = os.getenv("DJANGO_HSTS_PRELOAD", "False").lower() == "true"
 
 REST_FRAMEWORK = {
     "DEFAULT_PERMISSION_CLASSES": [

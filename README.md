@@ -93,6 +93,10 @@ npm run dev
 | `seller` | `/api/seller/summary/`, `/api/seller/products/`, `/api/seller/upload-media/`, `/api/seller/orders/`, `/api/seller/inventory-logs/` |
 | `assistant` | `/api/chat/` |
 
+## Deploying on AWS
+
+See [`AWS_DEPLOYMENT_GUIDE.md`](./AWS_DEPLOYMENT_GUIDE.md) for the full production guide covering **Amazon RDS PostgreSQL**, **EC2 (Nginx + Gunicorn)** or **App Runner / ECS Fargate (`backend/Dockerfile`)**, and **S3 + CloudFront** or **AWS Amplify** for the React SPA.
+
 ## Deploying on Render
 
 Import `render.yaml` as a Render Blueprint, or configure three services manually:
