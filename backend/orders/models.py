@@ -75,11 +75,18 @@ class Order(models.Model):
 
         if was_paid_online:
             if razorpay_client and self.razorpay_payment_id and not self.razorpay_payment_id.startswith("pay_test_"):
-                rfnd = razorpay_client.payment.refund(
-                    self.razorpay_payment_id,
-                    {"amount": int(self.total * 100)},
-                )
-                self.refund_id = rfnd.get("id", f"rfnd_{self.order_number}")
+                try:
+                    rfnd = razorpay_client.payment.refund(
+                        self.razorpay_payment_id,
+                        {"amount": int(self.total * 100)},
+                    )
+                    self.refund_id = rfnd.get("id", f"rfnd_{self.order_number}")
+                except Exception as exc:
+                    msg = str(exc)
+                    if "already been fully refunded" in msg.lower():
+                        self.refund_id = f"rfnd_{self.order_number}_{int(timezone.now().timestamp())}"
+                    else:
+                        return False, f"Razorpay refund failed: {msg}"
             else:
                 self.refund_id = f"rfnd_{self.order_number}_{int(timezone.now().timestamp())}"
 

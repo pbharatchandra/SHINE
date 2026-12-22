@@ -7,5 +7,5 @@ urlpatterns = [
     path("payments/razorpay/order/", views.create_razorpay_order),
     path("payments/razorpay/verify/", views.verify_razorpay_payment),
     path("orders/", views.orders_view),
-    path("orders/<int:pk>/cancel-refund/", views.cancel_refund_order),
+    path("orders/<str:pk>/cancel-refund/", views.cancel_refund_order),
 ]
