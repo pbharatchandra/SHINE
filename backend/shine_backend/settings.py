@@ -2,6 +2,7 @@ import os
 from pathlib import Path
 from dotenv import load_dotenv
 import dj_database_url
+from corsheaders.defaults import default_headers
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 load_dotenv(BASE_DIR / ".env", encoding="utf-8-sig")
@@ -139,6 +140,7 @@ if DEBUG:
 
 CORS_ALLOWED_ORIGINS = _frontend_origins
 CORS_ALLOW_CREDENTIALS = True
+CORS_ALLOW_HEADERS = tuple(dict.fromkeys((*default_headers, "x-auth-role", "x-requested-with")))
 CSRF_TRUSTED_ORIGINS = _frontend_origins
 
 # Reverse proxy & HTTPS security (AWS ALB / CloudFront / App Runner / Nginx)

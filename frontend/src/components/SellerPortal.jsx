@@ -169,12 +169,16 @@ export default function SellerPortal() {
         loadAll();
         refreshBrands();
       })
-      .catch(() => {
+      .catch((err) => {
         if (!alive) return;
-        clearAuthToken('seller');
-        setSeller(null);
-        notify('Seller session expired. Please sign in again.', 'error', 'error');
-        navigateTo('seller-login', { replace: true });
+        if (err?.status === 401 || err?.status === 403) {
+          clearAuthToken('seller');
+          setSeller(null);
+          notify('Seller session expired. Please sign in again.', 'error', 'error');
+          navigateTo('seller-login', { replace: true });
+          return;
+        }
+        notify(err?.message || 'Could not load seller profile. Please retry.', 'error', 'error');
       });
     return () => { alive = false; };
   }, [sessionReady, seller?.id, seller?.role, loadAll, refreshBrands, setSeller, navigateTo, notify]);
@@ -193,6 +197,8 @@ export default function SellerPortal() {
     return Array.from(map.values()).sort((a, b) => a.localeCompare(b, 'en', { sensitivity: 'base' }));
   })();
 
+  const effectiveBrandMode = brandOptions.length === 0 ? 'other' : brandMode;
+
   // Live case-insensitive duplicate brand match for "Other" input
   const trimmedNewBrand = newBrandInput.trim().replace(/\s+/g, ' ');
   const existingBrandMatch = trimmedNewBrand
@@ -201,11 +207,14 @@ export default function SellerPortal() {
 
   const openAddModal = () => {
     setEditingProd(null);
+    const hasBrands = brandOptions.length > 0;
     setForm({
       ...EMPTY_PROD,
-      brand: brandOptions.includes('SHINE Studio') ? 'SHINE Studio' : brandOptions[0] || 'SHINE Studio',
+      brand: hasBrands
+        ? (brandOptions.includes('SHINE Studio') ? 'SHINE Studio' : brandOptions[0])
+        : '',
     });
-    setBrandMode('existing');
+    setBrandMode(hasBrands ? 'existing' : 'other');
     setNewBrandInput('');
     setVariants([makeEmptyVariant('Black', true)]);
     setProdModalOpen(true);
@@ -422,7 +431,7 @@ export default function SellerPortal() {
 
     // Brand validation for "Other" mode
     let chosenBrand = form.brand;
-    if (brandMode === 'other') {
+    if (effectiveBrandMode === 'other') {
       if (!trimmedNewBrand) {
         notify('Please enter a new brand name or pick an existing brand.', 'error', 'error');
         return;
@@ -971,7 +980,7 @@ export default function SellerPortal() {
                 <div>
                   <label className="block text-[11px] font-semibold text-neutral-700 mb-1">Brand *</label>
                   <select
-                    value={brandMode === 'other' ? OTHER_BRAND_OPTION : form.brand}
+                    value={effectiveBrandMode === 'other' ? OTHER_BRAND_OPTION : form.brand}
                     onChange={(e) => {
                       const val = e.target.value;
                       if (val === OTHER_BRAND_OPTION) {
@@ -994,7 +1003,7 @@ export default function SellerPortal() {
               </div>
 
               {/* Inline "Other" Brand Creator with Case-Insensitive Duplicate Check */}
-              {brandMode === 'other' && (
+              {effectiveBrandMode === 'other' && (
                 <div className="p-3 border border-neutral-300 bg-neutral-50 space-y-2">
                   <label className="block text-[11px] font-semibold text-neutral-900">
                     New Brand Name
